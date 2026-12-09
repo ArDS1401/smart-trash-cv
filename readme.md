@@ -1457,6 +1457,19 @@ Saran pengembangan lanjutan berdasarkan temuan *Error Analysis* (`FP = 74`, `FN 
 
 ---
 
+### Menjalankan Dashboard Streamlit
+
+Install dependensi lalu jalankan aplikasi dari root repositori:
+
+```powershell
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+Aplikasi hanya menampilkan alur prediksi gambar dan otomatis memilih model dengan F1-Macro validasi tertinggi dari laporan evaluasi serta artefak yang tersedia. Threshold klasifikasi mengikuti nilai yang digunakan pada evaluasi final, tanpa kontrol threshold di antarmuka. Model CNN memakai preprocessing yang tertanam di model; model klasik memerlukan fitur histogram warna + HOG, dan Logistic Regression juga memerlukan `standard_scaler.joblib` di `models/`.
+
+---
+
 ## 10. REPRODUCIBILITY
 
 ### 10.1 GitHub Repository
