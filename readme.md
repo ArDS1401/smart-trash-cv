@@ -1171,194 +1171,186 @@ Input Shape            : (None, 224, 224, 3)
 
 ![Contoh Prediksi Benar & Error Analysis EfficientNetB0 — Validation Set](reports/figures/11_dl_sample_predictions.png)
 
-## 7. EVALUATION  **\[P\]**
+## 7. Evaluasi Akhir pada Test Set
 
-### 7.1 Metrik Evaluasi
+Evaluasi akhir dilakukan **satu kali saja** pada partisi **Test Set** (`n = 4.463` sampel atau `15%` dari total dataset) yang telah dikunci sejak tahap *Data Preparation* (`SEED = 42`). Seluruh tahap pengujian menerapkan prinsip *zero data leakage*: transformasi fitur tabular menggunakan `StandardScaler` yang hanya di-*fit* pada *Training Set*, tidak ada perubahan *hyperparameter* maupun arsitektur model, dan ambang batas keputusan (*decision threshold*) dipertahankan tetap pada nilai `0,5`.
 
-**Pilih metrik yang sesuai dengan jenis tugas:**
+---
 
-#### **Untuk Klasifikasi:**
+### 7.1 Pemilihan dan Justifikasi Metrik Evaluasi
 
-* **Accuracy**: Proporsi prediksi yang benar
+Pemilihan metrik evaluasi disesuaikan dengan karakteristik distribusi kelas dan tujuan operasional klasifikasi biner sampah (`0 = Non-Recyclable`, `1 = Recyclable`), di mana pada *Test Set* terdapat `2.068` sampel kelas *Non-Recyclable* (`46,34%`) dan `2.395` sampel kelas *Recyclable* (`53,66%`):
 
-* **Precision**: TP / (TP + FP)
+* **Metrik Utama:**
+  * **F1-Score Macro (`F1-Macro`):** Dipilih sebagai metrik penentu utama karena menghitung rata-rata *F1-Score* kedua kelas dengan bobot yang setara tanpa bias terhadap kelas mayoritas (*Recyclable*). Pada sistem pemilahan sampah otomatis, kemampuan mengenali sampah non-daur ulang dan sampah daur ulang sama pentingnya.
+  * **ROC-AUC:** Mengukur kemampuan diskriminasi probabilistik model dalam memisahkan kedua kelas di seluruh rentang *threshold* (`0,0` hingga `1,0`), sehingga memberikan gambaran stabilitas pemisahan kelas yang objektif.
+* **Metrik Pendukung & Implikasi Kesalahan Operasional:**
+  * **Accuracy:** Menggambarkan proporsi total prediksi yang tepat dari keseluruhan `4.463` citra uji.
+  * **Precision & Recall (serta F1-Binary):** Digunakan untuk mengevaluasi keseimbangan kesalahan di lapangan. Kesalahan **False Positive (`FP`)**—sampah *Non-Recyclable* yang diprediksi sebagai *Recyclable*—berisiko mencemari jalur daur ulang dengan residu organik atau kotoran; sebaliknya, kesalahan **False Negative (`FN`)**—sampah *Recyclable* yang diprediksi sebagai *Non-Recyclable*—menyebabkan material bernilai ekonomi ikut terbuang ke tempat pembuangan akhir (TPA).
 
-* **Recall**: TP / (TP + FN)
+---
 
-* **F1-Score**: Harmonic mean dari precision dan recall
+### 7.2 Hasil Evaluasi Test Set & Interpretabilitas Model
 
-* **ROC-AUC**: Area under ROC curve
+#### A. Analisis Confusion Matrix dan Kurva ROC
 
-* **Confusion Matrix**: Visualisasi prediksi
+Pengujian dilakukan terhadap empat model final yang mewakili pendekatan *Machine Learning* klasik berbasis ekstraksi fitur manual (`RGB/HSV Histogram` dan `HOG`) serta pendekatan *Deep Learning* berbasis *Transfer Learning* citra mentah (`224 × 224 × 3`):
 
-#### **Untuk Regresi:**
+![Perbandingan Confusion Matrix pada Test Set](reports/figures/12_test_confusion_matrices.png)
 
-* **MSE (Mean Squared Error)**: Rata-rata kuadrat error
+* **Model 1 — Logistic Regression (Tuned):** Menghasilkan `TN = 1.467`, `FP = 601`, `FN = 324`, dan `TP = 2.071` (`total kesalahan = 925` sampel atau `20,73%`). Model linear ini memiliki tingkat *False Positive* yang tinggi (`29,06%` dari kelas aktual *Non-Recyclable*) karena hanya memanfaatkan `96` fitur distribusi warna dasar tanpa informasi struktur spasial.
+* **Model 2 — Random Forest (Tuned):** Menurunkan total kesalahan menjadi `716` sampel (`16,04%`) dengan `TN = 1.648`, `FP = 420`, `FN = 296`, dan `TP = 2.099`. Penambahan fitur tekstur dan tepi (`HOG`) berhasil menekan kesalahan *False Positive* sebesar `30,12%` dibandingkan model *baseline*.
+* **Model 3 — MobileNetV2 (Optimized):** Mengurangi total kesalahan secara drastis menjadi `179` sampel (`4,01%`) dengan `TN = 1.958`, `FP = 110`, `FN = 69`, dan `TP = 2.326`.
+* **Model 4 — EfficientNetB0 (Optimized):** Mencapai performa terbaik dengan total kesalahan terendah, yakni `146` sampel (`3,27%`) yang terdiri atas `TN = 1.994`, `FP = 74`, `FN = 72`, dan `TP = 2.323`. Tingkat *False Positive* berhasil ditekan hingga `3,58%` dan *False Negative* hingga `3,01%`.
 
-* **RMSE (Root Mean Squared Error)**: Akar dari MSE
+![Kurva ROC Perbandingan Keempat Model pada Test Set](reports/figures/13_test_roc_curves.png)
 
-* **MAE (Mean Absolute Error)**: Rata-rata absolute error
+Kurva ROC memperlihatkan pemisahan performa yang tegas antara paradigma *Machine Learning* klasik (`ROC-AUC = 0,8596` pada Logistic Regression dan `0,9199` pada Random Forest) dengan arsitektur *Convolutional Neural Network* (`ROC-AUC = 0,9916` pada MobileNetV2 dan `0,9940` pada EfficientNetB0), di mana kurva kedua model *Deep Learning* berhimpit mendekati sudut kiri atas (`TPR > 0,96` pada `FPR < 0,04`).
 
-* **R² Score**: Koefisien determinasi
+#### B. Interpretabilitas Model Klasik: Feature Importance Random Forest
 
-* **MAPE (Mean Absolute Percentage Error)**: Error dalam persentase
+Untuk memahami fitur visual apa yang paling berperan pada pendekatan *Machine Learning* klasik, dilakukan ekstraksi nilai *Gini Importance* (`feature_importances_`) dari **Model 2 — Random Forest (Tuned)** pada seluruh `6.180` fitur hasil ekstraksi:
 
-#### **Untuk NLP (Text Classification):**
+![Analisis Feature Importance Random Forest Tuned](reports/figures/14_rf_feature_importance.png)
 
-* **Accuracy**
+**Kontribusi Kumulatif per Kelompok Fitur:**
 
-* **F1-Score** (terutama untuk imbalanced data)
+| Kelompok Fitur | Jumlah Fitur | Kontribusi Kumulatif (%) | Rata-rata per Fitur |
+| :--- | :---: | :---: | :---: |
+| Color Histogram RGB `[0:96]` | 96 | 18,15 | 0,001891 |
+| Color Histogram HSV `[96:192]` | 96 | 1,36 | 0,000142 |
+| HOG Texture & Edge `[192:6180]` | 5.988 | 80,49 | 0,000134 |
 
-* **Precision & Recall**
+**Top-15 Fitur Paling Berpengaruh:**
 
-* **Perplexity** (untuk language models)
+| Peringkat | Nama Fitur | Indeks Kolom | Nilai Importance | Kelompok Fitur |
+| :---: | :--- | :---: | :---: | :--- |
+| 1 | `RGB-Hist[1]` | 1 | 0,01663 | Color Histogram RGB |
+| 2 | `RGB-Hist[0]` | 0 | 0,01567 | Color Histogram RGB |
+| 3 | `RGB-Hist[3]` | 3 | 0,01379 | Color Histogram RGB |
+| 4 | `RGB-Hist[2]` | 2 | 0,01262 | Color Histogram RGB |
+| 5 | `RGB-Hist[5]` | 5 | 0,01113 | Color Histogram RGB |
+| 6 | `RGB-Hist[6]` | 6 | 0,01034 | Color Histogram RGB |
+| 7 | `RGB-Hist[7]` | 7 | 0,00837 | Color Histogram RGB |
+| 8 | `RGB-Hist[4]` | 4 | 0,00753 | Color Histogram RGB |
+| 9 | `RGB-Hist[9]` | 9 | 0,00644 | Color Histogram RGB |
+| 10 | `RGB-Hist[8]` | 8 | 0,00603 | Color Histogram RGB |
+| 11 | `HOG[2803]` | 2.995 | 0,00531 | HOG Texture & Edge |
+| 12 | `RGB-Hist[25]` | 25 | 0,00385 | Color Histogram RGB |
+| 13 | `RGB-Hist[23]` | 23 | 0,00378 | Color Histogram RGB |
+| 14 | `HOG[889]` | 1.081 | 0,00354 | HOG Texture & Edge |
+| 15 | `RGB-Hist[26]` | 26 | 0,00345 | Color Histogram RGB |
 
-#### **Untuk Computer Vision:**
+Secara individual, sepuluh peringkat teratas didominasi oleh *bin* intensitas warna rendah pada **Color Histogram RGB** (`RGB-Hist[0]` hingga `RGB-Hist[9]`) dengan rata-rata kontribusi per fitur tertinggi (`0,001891`). Namun secara agregat, kelompok **HOG Texture & Edge** menyumbang **`80,49%`** dari total *Gini importance*, membuktikan bahwa informasi kontur, tepi objek, dan tekstur permukaan merupakan faktor penentu utama dalam membedakan material daur ulang (seperti botol, kaleng, dan kardus) dari limbah organik.
 
-* **Accuracy**
+#### C. Analisis Kesalahan (Error Analysis) Model Terbaik — EfficientNetB0
 
-* **IoU (Intersection over Union)** - untuk object detection/segmentation
+Inspeksi visual terhadap sampel misklasifikasi berkeyakinan tinggi pada **Model 4 — EfficientNetB0 (Optimized)** dilakukan untuk mengidentifikasi batas kemampuan model:
 
-* **Dice Coefficient** - untuk segmentation
+![Analisis Error Test Set pada EfficientNetB0](reports/figures/16_test_error_analysis_best_model.png)
 
-* **mAP (mean Average Precision)** - untuk object detection
+* **Pola False Positive (`74` kasus):** Kesalahan muncul pada wadah plastik cetakan non-daur ulang berwarna bening/putih yang memiliki pantulan cahaya dan siluet menyerupai botol PET atau wadah kemasan daur ulang (`P(Recyclable) = 1,000`), serta citra tumpukan sampah campuran multi-objek yang menggabungkan kardus/plastik dengan residu organik dalam satu bingkai.
+* **Pola False Negative (`72` kasus):** Kesalahan terjadi pada material kertas atau bubur kardus yang telah hancur dan lembap sehingga teksturnya menyerupai tanah/kompos (`P(Recyclable) = 0,000`), produk kerajinan tangan berbahan cincin pembuka kaleng yang terlepas dari konteks bentuk kaleng utuh, serta wadah makanan sekali pakai yang permukaannya tertutup penuh oleh sisa makanan (`P(Recyclable) = 0,001–0,002`).
 
-#### **Untuk Clustering:**
+---
 
-* **Silhouette Score**
+### 7.3 Perbandingan Komprehensif Antarmodel
 
-* **Davies-Bouldin Index**
+#### A. Tabel Perbandingan Metrik Klasifikasi dan Efisiensi Komputasi
 
-* **Calinski-Harabasz Index**
+> **Catatan Lingkungan Uji:** Pengukuran waktu inferensi pada tabel di bawah dijalankan secara seragam menggunakan perangkat keras **CPU Google Colab** (tanpa akselerator GPU) pada seluruh `4.463` sampel *Test Set*, sedangkan waktu latih (*Training Time*) merujuk pada log pelatihan Bab 6 (GPU Tesla T4 untuk model CNN).
 
-#### **Untuk Recommender System:**
+| Model | Accuracy | Precision | Recall | F1-Binary | F1-Macro | ROC-AUC | TN | FP | FN | TP | Waktu Latih (s) | Waktu Inferensi 4.463 Sampel (s) | Latensi (ms/gambar) | Ukuran Model (MB) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Model 1: Logistic Regression (Tuned)** | 0,7927 | 0,7751 | 0,8647 | 0,8174 | 0,7889 | 0,8596 | 1.467 | 601 | 324 | 2.071 | 1,65 | 0,0051 | 0,0012 | 0,0016 |
+| **Model 2: Random Forest (Tuned)** | 0,8396 | 0,8333 | 0,8764 | 0,8543 | 0,8379 | 0,9199 | 1.648 | 420 | 296 | 2.099 | 849,37 | 0,4238 | 0,0950 | 12,12 |
+| **Model 3: MobileNetV2 (Optimized)** | 0,9599 | 0,9548 | 0,9712 | 0,9629 | 0,9596 | 0,9916 | 1.958 | 110 | 69 | 2.326 | 953,69 | 189,99 | 42,5703 | 22,66 |
+| **Model 4: EfficientNetB0 (Optimized)** | **0,9673** | **0,9691** | **0,9699** | **0,9695** | **0,9671** | **0,9940** | **1.994** | **74** | **72** | **2.323** | 1.198,43 | 381,92 | 85,5753 | 29,53 |
 
-* **RMSE**
+![Perbandingan Performa dan Kecepatan Inferensi Antarmodel](reports/figures/15_model_comparison_tradeoff.png)
 
-* **Precision@K**
+#### B. Analisis Trade-Off dan Pemilihan Model Final
 
-* **Recall@K**
+1. **Peningkatan Akurasi Lintas Arsitektur:** Transisi dari model linear sederhana (**Logistic Regression**) ke metode *ensemble* berbasis fitur tekstur (**Random Forest**) meningkatkan `F1-Macro` sebesar `+0,0490` (`0,7889` → `0,8379`). Selanjutnya, peralihan ke representasi fitur spasial otomatis melalui *Deep Learning* (**EfficientNetB0**) memberikan lonjakan `F1-Macro` sebesar `+0,1292` dibandingkan *Random Forest* (`0,8379` → `0,9671`) dan `+0,1782` dibandingkan *Baseline*.
+2. **Trade-Off Kecepatan Inferensi vs Performa Prediksi:** Model tabular memiliki latensi prediksi di bawah `0,1 ms/gambar` pada vektor fitur yang sudah diekstrak, namun membutuhkan tahap prapemrosesan ekstraksi `HOG` dan masih menyisakan tingkat kesalahan `16,04%–20,73%`. Di sisi lain, meskipun diuji pada CPU tanpa akselerasi GPU, kedua model CNN tetap mampu beroperasi pada kecepatan *near real-time* (`~23,5 FPS` untuk **MobileNetV2** dengan latensi `42,57 ms/gambar`, dan `~11,7 FPS` untuk **EfficientNetB0** dengan latensi `85,58 ms/gambar`).
+3. **Rekomendasi Model Terbaik:**
+   * **Model Utama (Server / Sistem Sortir Presisi Tinggi):** **Model 4 — EfficientNetB0 (Optimized)** ditetapkan sebagai model terbaik proyek karena mencatat skor tertinggi di seluruh metrik utama (`Accuracy = 0,9673`, `F1-Macro = 0,9671`, `ROC-AUC = 0,9940`) dengan keseimbangan *Precision* (`0,9691`) dan *Recall* (`0,9699`) yang sangat simetris.
+   * **Model Alternatif (Perangkat Edge / Mobile):** **Model 3 — MobileNetV2 (Optimized)** direkomendasikan apabila sistem di-deploy pada perangkat keras terbatas tanpa GPU, karena menawarkan kecepatan inferensi **2,01× lebih cepat** (`42,57 ms` vs `85,58 ms`) dan ukuran berkas `23,3%` lebih ringkas (`22,66 MB` vs `29,53 MB`) dengan selisih `F1-Macro` hanya `0,0075`.
 
-* **NDCG (Normalized Discounted Cumulative Gain)**
+---
 
-**Justifikasi pemilihan metrik:** \[Mengapa metrik ini selaras dengan Objective di Bab 3.2? Mengapa accuracy saja cukup/tidak cukup?\]
+### 7.4 Analisis Hasil Mendalam
 
-### 7.2 Hasil Evaluasi Model (pada Test Set)
+#### A. Penetapan Model Terbaik
 
-> Semua prediksi dievaluasi pada **test set** yang tidak pernah dipakai saat training maupun tuning.
+Berdasarkan evaluasi komprehensif pada *Test Set* (`n = 4.463`), **Model 4 — EfficientNetB0 (Optimized)** ditetapkan sebagai **model terbaik** karena menempati peringkat pertama pada seluruh metrik evaluasi utama:
 
-#### 7.2.1 Model 1 (Baseline)
+* **Kinerja Klasifikasi Tertinggi:** Mencapai `Accuracy = 0,9673` (`4.317` prediksi benar dari `4.463` sampel; tingkat kesalahan hanya `3,27%`), `F1-Macro = 0,9671`, `F1-Binary = 0,9695`, dan `ROC-AUC = 0,9940`.
+* **Keseimbangan Kesalahan Kelas yang Simetris:** Nilai `Precision = 0,9691` dan `Recall = 0,9699` menghasilkan tingkat kesalahan yang nyaris seimbang antara *False Positive Rate* (`FPR = 74 / 2.068 = 3,58%`) dan *False Negative Rate* (`FNR = 72 / 2.395 = 3,01%`), sehingga model tidak bias ke salah satu kelas.
+* **Keunggulan terhadap Model Pembanding:** Mengungguli *Baseline* (**Logistic Regression**) sebesar `+0,1782` pada `F1-Macro` (`+22,59%` relatif), mengungguli metode *ensemble* tabular terbaik (**Random Forest**) sebesar `+0,1292` pada `F1-Macro`, serta melampaui **MobileNetV2** sebesar `+0,0075` pada `F1-Macro` dengan pengurangan `33` kasus kesalahan (`179` menjadi `146` kesalahan).
 
-**Metrik:**
+#### B. Analisis Trade-Off (Performa vs Efisiensi Komputasi & Deployment)
 
-```
-[Tuliskan hasil metrik, contoh:]
-- Accuracy: 0.75
-- Precision: 0.73
-- Recall: 0.76
-- F1-Score: 0.74
+Perbandingan lintas arsitektur memperlihatkan tiga zona *trade-off* utama yang menentukan strategi penerapan (*deployment*) sistem:
 
-```
+1. **Zona Latensi Ultra-Rendah / Akurasi Terbatas (ML Klasik — Logistic Regression & Random Forest):**
+   * *Logistic Regression* memiliki ukuran berkas paling ringkas (`0,0016 MB`), waktu latih `1,65 detik`, dan waktu inferensi `0,0012 ms/gambar` pada vektor fitur siap pakai, tetapi mengalami *underfitting* berat (`F1-Macro = 0,7889`; `925` kesalahan).
+   * *Random Forest* meningkatkan `F1-Macro` menjadi `0,8379` dengan ukuran model `12,12 MB` dan inferensi tabular `0,0950 ms/gambar`, namun tetap memerlukan tahapan ekstraksi `6.180` fitur manual (`RGB/HSV + HOG`) sebelum prediksi serta menyisakan `16,04%` kesalahan.
+2. **Zona Presisi Maksimal / Komputasi Server (Deep Learning — EfficientNetB0):**
+   * Memberikan akurasi dan daya pisah terbaik (`ROC-AUC = 0,9940`), dengan konsekuensi waktu pelatihan terlama (`1.198,43 detik` di GPU Tesla T4), ukuran model terbesar (`29,53 MB`), dan latensi inferensi CPU `85,58 ms/gambar` (`~11,7 FPS`). Meskipun demikian, latensi tersebut masih berada di bawah ambang batas respons *near real-time* (`< 100 ms/citra`) untuk sistem pemilahan berbasis konveyor atau server lokal.
+3. **Zona Keseimbangan Edge / Perangkat Terbatas (Deep Learning — MobileNetV2):**
+   * Menawarkan kecepatan inferensi CPU **2,01× lebih cepat** dibanding *EfficientNetB0* (`42,57 ms/gambar` atau `~23,5 FPS`) dan ukuran model `23,3%` lebih kecil (`22,66 MB`) dengan penurunan `F1-Macro` yang sangat minimal (`0,9596` vs `0,9671`, selisih hanya `0,0075`), sehingga paling ideal untuk perangkat *edge* tanpa GPU.
 
-**Confusion Matrix / Visualization:**
+#### C. Sintesis Error Analysis pada Model Terbaik (EfficientNetB0)
 
-\[Insert gambar jika ada\]
+Dari total `146` misklasifikasi yang terjadi pada **EfficientNetB0** di *Test Set* (`16_test_error_analysis_best_model.png`), ditemukan tiga akar penyebab utama:
 
-#### 7.2.2 Model 2 (Advanced/ML)
+* **Ambiguitas Visual & Transparansi Material (`False Positive = 74` kasus):** Wadah atau cetakan plastik keras non-daur ulang berwarna putih/bening dengan pantulan cahaya spekular memiliki karakteristik tepi dan kilau yang menyerupai botol PET atau kemasan plastik daur ulang (`P(Recyclable) = 1,000`).
+* **Citra Multi-Objek / Tumpukan Sampah Campuran (`False Positive`):** Citra yang memuat tumpukan sampah organik dan anorganik secara bersamaan dalam satu bingkai memicu respons kuat dari filter objek daur ulang (kardus/plastik) yang mendominasi area gambar, meskipun label dasar citra tercatat sebagai sampah campuran non-daur ulang.
+* **Degradasi Bentuk & Kontaminasi Residu Organik (`False Negative = 72` kasus):** Kertas atau bubur kardus yang basah dan hancur kehilangan struktur geometris aslinya sehingga menyerupai tekstur tanah/kompos (`P(Recyclable) = 0,000`). Pola serupa terjadi pada wadah makanan sekali pakai yang tertutup penuh oleh sisa makanan (`P(Recyclable) = 0,001–0,002`) serta objek fragmentasi kecil seperti kerajinan cincin pembuka kaleng yang terlepas dari bentuk silinder kaleng utuh.
 
-**Metrik:**
+#### D. Analisis Generalization Gap (Train → Validation → Test Set)
 
-```
-- Accuracy: 0.85
-- Precision: 0.84
-- Recall: 0.86
-- F1-Score: 0.85
+Evaluasi konsistensi performa lintas partisi data (`70% Train`, `15% Validation`, `15% Test`) dilakukan untuk memastikan model tidak menghafal data latih (*overfitting*) maupun mengalami kebocoran evaluasi (*data leakage*):
 
-```
+| Model | Train Accuracy | Val Accuracy | Test Accuracy | Val F1-Macro | Test F1-Macro | Gap Train → Val (Acc) | Gap Val → Test (F1-Macro) | Diagnosis Generalisasi |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **Model 2: Random Forest (Tuned)** | 0,9992 | 0,8319 | 0,8396 | 0,8302 | 0,8379 | +0,1673 | -0,0077 | *Overfitting* pada data latih; stabil pada *Val–Test* |
+| **Model 3: MobileNetV2 (Optimized)** | 0,9552 | 0,9588 | 0,9599 | 0,9585 | 0,9596 | -0,0036 | -0,0011 | Generalisasi sangat baik (*gap* < 0,4%) |
+| **Model 4: EfficientNetB0 (Optimized)** | 0,9666 | 0,9700 | 0,9673 | 0,9698 | 0,9671 | -0,0033 | +0,0027 | Generalisasi sangat baik (*gap* < 0,4%) |
 
-**Confusion Matrix / Visualization:**
+> **Catatan Model 1:** Pada *Logistic Regression (Tuned)*, performa *Test Set* (`F1-Macro = 0,7889`; `Accuracy = 0,7927`) menunjukkan pola *high-bias / underfitting* akibat kapasitas pemisah linear yang terbatas pada `96` fitur warna.
 
-\[Insert gambar jika ada\]
+* **Kontras Overfitting ML Klasik vs CNN:** **Random Forest (Tuned)** mencatat akurasi hampir sempurna pada data latih (`0,9992`), namun turun sebesar `16,73%` pada *Validation Set* (`0,8319`) karena pohon keputusan menghafal kombinasi spesifik dari `6.180` fitur tabular. Sebaliknya, kedua model CNN menunjukkan kesenjangan *Train–Validation* negatif yang sangat kecil (`-0,36%` pada MobileNetV2 dan `-0,33%` pada EfficientNetB0) berkat penerapan *data augmentation*, *Dropout* (`0,4` dan `0,3`), *L2 regularization* (`1e-4`), dan *Early Stopping*.
+* **Stabilitas Validation ke Test Set:** Selisih `F1-Macro` antara *Validation Set* dan *Test Set* pada **EfficientNetB0** hanya sebesar **`+0,0027` (`0,27%`)** dan pada **MobileNetV2** sebesar **`-0,0011` (`0,11%`)**. Angka selisih di bawah `0,5%` ini mengonfirmasi bahwa proses pemilihan model pada Bab 6 bebas dari kebocoran data dan performa *Test Set* valid sebagai estimasi kinerja dunia nyata.
 
-**Feature Importance (jika applicable):**
+#### E. Kesesuaian Inductive Bias Arsitektur terhadap Domain Masalah
 
-\[Insert plot feature importance untuk tree-based models\]
+Perbedaan performa yang tajam antara *Machine Learning* klasik (`F1-Macro = 0,7889–0,8379`) dan *Convolutional Neural Network* (`F1-Macro = 0,9596–0,9671`) dijelaskan oleh kesesuaian *inductive bias* masing-masing keluarga model terhadap karakteristik citra sampah:
 
-#### 7.2.3 Model 3 (Deep Learning)
+1. **Logistic Regression (*Linear Hyperplane Bias*):** Mengasumsikan batas keputusan linear tunggal pada ruang vektor global `96` fitur warna. Karena distribusi warna sampah daur ulang dan non-daur ulang saling tumpang tindih (misalnya plastik bening/putih vs tisu/sisa nasi, atau kardus cokelat vs tanah/daun kering), pemisahan linear gagal menangkap hubungan non-linear antar-piksel.
+2. **Random Forest (*Axis-Aligned Partitioning Bias*):** Mempartisi ruang fitur `6.180` dimensi menggunakan pemotongan ortogonal sejajar sumbu pada vektor 1D hasil perataan (*flattening*). Meskipun fitur `HOG` menyumbang `80,49%` *importance*, proses perataan ke vektor 1D menghilangkan **struktur topologi spasial 2D** dan **invariansi translasi/rotasi**—perubahan posisi atau orientasi botol dalam bingkai menggeser indeks elemen vektor `HOG`, sehingga pohon keputusan terpaksa menghafal banyak kombinasi aturan (*overfitting*).
+3. **CNN — MobileNetV2 & EfficientNetB0 (*Spatial Locality, Translation Equivariance, & Hierarchical Composition Bias*):**
+   * *Spatial Locality & Weight Sharing:* Kernel konvolusi lokal (`3×3` dan `5×5`) secara langsung memodelkan korelasi antar-piksel bertetangga (kontur tepi botol, lipatan kardus, tekstur serat organik) di posisi mana pun objek berada dalam citra (*translation equivariance*).
+   * *Hierarchical Feature Composition:* Lapisan awal mempelajari detektor tepi dan gradien warna dasar, lapisan menengah menyusun motif tekstur dan lekukan kemasan, sementara lapisan atas (`30` layer teratas yang di-*fine-tune*) mengagregasi fitur semantik objek secara utuh.
+   * *Compound Scaling & Squeeze-and-Excitation (EfficientNetB0):* Penyeimbangan kedalaman jaringan (*depth*), lebar kanal (*width*), dan resolusi input (*resolution*) yang dipadukan dengan mekanisme atensi kanal *Squeeze-and-Excitation (SE)* pada blok *MBConv* memungkinkan **EfficientNetB0** menekankan fitur kilau permukaan logam/plastik sekaligus meredam latar belakang yang mengganggu, menjadikannya arsitektur dengan *inductive bias* paling selaras untuk klasifikasi citra sampah.
 
-**Metrik:**
+---
 
-```
-- Accuracy: 0.89
-- Precision: 0.88
-- Recall: 0.90
-- F1-Score: 0.89
+### 7.5 Umpan Balik Lifecycle (Iterasi Perbaikan L/M/O)
 
-```
+Sesuai protokol **Strict One-Time Test Set Evaluation**, bobot model maupun ambang batas keputusan (`threshold = 0,5`) **tidak dimodifikasi ulang setelah pengujian akhir pada Test Set** agar integritas evaluasi tetap objektif tanpa bias pasca-uji. Siklus umpan balik *Lifecycle* (**L**: *Data & Pipeline Lifecycle*, **M**: *Modeling*, **O**: *Optimization & Operational Deployment*) didokumentasikan secara transparan dalam dua tahap berikut:
 
-**Confusion Matrix / Visualization:**
+1. **Iterasi Perbaikan Tereksekusi (Siklus 1: Baseline → Optimized Model):** Dilaksanakan berdasarkan diagnosis evaluasi *Baseline* dan *Validation Set* (Bab 6.1–6.3), di mana seluruh perubahan arsitektur dan *hyperparameter* telah dievaluasi ulang secara transparan sebelum *Test Set* dibuka.
+2. **Rekomendasi Iterasi Lanjutan (Siklus 2: Rencana Pengembangan v2.0):** Dirumuskan langsung dari temuan *Error Analysis* pada *Test Set* (`FP = 74`, `FN = 72`) sebagai masukan bagi siklus pemeliharaan model berikutnya tanpa mengubah laporan evaluasi versi saat ini.
 
-\[Insert gambar jika ada\]
-
-**Training History:**
-
-\[Sudah diinsert di Section 6.3.6\]
-
-**Test Set Predictions:**
-
-\[Tampilkan minimal 5 contoh prediksi benar dan salah\]
-
-### 7.3 Perbandingan Ketiga Model
-
-**Tabel Perbandingan:**
-
-| Model | Accuracy | Precision | Recall | F1-Score | Training Time | Inference Time | 
-| ----- | ----- | ----- | ----- | ----- | ----- | ----- | 
-| Baseline (Model 1) | 0.75 | 0.73 | 0.76 | 0.74 | 2s | 0.01s | 
-| Advanced (Model 2) | 0.85 | 0.84 | 0.86 | 0.85 | 30s | 0.05s | 
-| Deep Learning (Model 3) | 0.89 | 0.88 | 0.90 | 0.89 | 15min | 0.1s | 
-
-**Visualisasi Perbandingan:**
-
-\[Insert bar chart atau plot perbandingan metrik\]
-
-### 7.4 Analisis Hasil
-
-**Interpretasi:**
-
-1. **Model Terbaik:**
-
-   \[Sebutkan model mana yang terbaik dan mengapa\]
-
-2. **Perbandingan dengan Baseline:**
-
-   \[Jelaskan peningkatan performa dari baseline ke model lainnya\]
-
-3. **Trade-off:**
-
-   \[Jelaskan trade-off antara performa vs kompleksitas vs waktu training\]
-
-4. **Error Analysis:**
-
-   \[Jelaskan jenis kesalahan yang sering terjadi, kasus yang sulit diprediksi\]
-
-5. **Overfitting/Underfitting & Generalization Gap:**
-
-   \[Bandingkan performa train vs validation vs test; analisis apakah model overfitting atau underfitting\]
-
-6. **Kesesuaian Inductive Bias:**
-
-   \[Apakah asumsi tiap model (Bab 6.x.2) terbukti sesuai dengan data? Jelaskan dengan bukti hasil\]
-
-### 7.5 Umpan Balik Lifecycle (Iterasi L → M → O)
-
-Jelaskan minimal **satu** iterasi perbaikan berdasarkan hasil evaluasi:
-
-| Temuan dari Evaluasi \[P\] | Tahap yang Diperbaiki | Tindakan | Dampak pada Metrik | 
-| ----- | ----- | ----- | ----- | 
-| \[misal: recall kelas minoritas rendah\] | \[L\] data | \[misal: class weight / SMOTE\] | \[ ... \] | 
-| \[misal: gap train-val besar\] | \[O\] optimasi | \[misal: tambah dropout, early stopping\] | \[ ... \] | 
-| \[misal: model terlalu sederhana\] | \[M\] desain | \[misal: tambah layer / ganti arsitektur\] | \[ ... \] | 
+| Siklus Iterasi | Dimensi Lifecycle (L/M/O) | Temuan Evaluasi Pemicu | Tindakan Perbaikan / Perubahan yang Dilakukan | Dampak & Hasil Evaluasi Transparan |
+| :--- | :--- | :--- | :--- | :--- |
+| **Siklus 1 (Tereksekusi)** | **L — Data & Pipeline Representation** | Ekstraksi fitur manual 1D (`96` fitur histogram warna pada *LogReg* dan `6.180` fitur `RGB/HSV + HOG` pada *RF*) kehilangan relasi spasial 2D dan gagal mengatasi variasi orientasi serta pencahayaan objek. | Mengalihkan representasi input ke citra spasial 2D terstandarisasi (`224 × 224 × 3`) dengan pipeline augmentasi (*random horizontal flip, rotation, zoom, contrast*) dan penyeimbangan bobot kelas (*class weighting*). | Menghilangkan ketergantungan pada rekayasa fitur manual yang rentan terhadap pergeseran posisi objek. |
+| **Siklus 1 (Tereksekusi)** | **M — Modeling Architecture** | Model linear (*LogReg*) mengalami *underfitting* (`Val/Test F1-Macro = 0,7889`; `FP = 601`), sedangkan *Random Forest* mengalami *overfitting* (`Train Acc = 0,9992` vs `Val Acc = 0,8319`). | Mengganti paradigma model menjadi *Transfer Learning* berbasis arsitektur CNN modern (**MobileNetV2** dan **EfficientNetB0**) dengan bobot pra-latih *ImageNet*. | Meningkatkan kapasitas representasi semantik hierarkis untuk membedakan tekstur material organik dan anorganik. |
+| **Siklus 1 (Tereksekusi)** | **O — Optimization & Regularization** | Pelatihan CNN tanpa *fine-tuning* dan regularisasi berisiko mengalami adaptasi domain yang kurang optimal pada citra sampah lintas sumber (*Kaggle, TrashNet, MJU-Waste*). | Menerapkan *Partial Fine-Tuning* (`30` layer teratas), *Dropout* (`0,4` dan `0,3`), *L2 regularization* (`1e-4`), penjadwalan `ReduceLROnPlateau`, serta `EarlyStopping` pada *Validation Set*. | **Evaluasi Ulang Terverifikasi:** `F1-Macro` meningkat dari `0,8302` (*RF Tuned*) menjadi `0,9698` (*Val*) dan **`0,9671` (*Test*)**, menekan kesalahan *False Positive* sebesar **`82,4%`** (`420 → 74` kasus) dengan *generalization gap* hanya `0,0027`. |
+| **Siklus 2 (Tindak Lanjut v2.0)** | **L — Data Curation & Multi-Labeling** | *Error Analysis* *Test Set* menemukan `FP = 74` pada wadah plastik keras non-daur ulang bening dan tumpukan multi-objek, serta `FN = 72` pada kardus basah/hancur dan wadah tertutup sisa makanan. | Menambahkan kurasi *hard-negative samples* (plastik cetakan non-daur ulang, kardus lembap/terdeformasi, kemasan terkontaminasi makanan) serta memperluas skema pelabelan menjadi deteksi multi-objek (*bounding box*). | *Target Siklus Berikutnya:* Menurunkan tingkat misklasifikasi pada kondisi limbah basah/terkontaminasi dan citra tumpukan sampah campuran. |
+| **Siklus 2 (Tindak Lanjut v2.0)** | **M & O — Detection Pipeline & Confidence Routing** | Klasifikasi citra tunggal (*single-label*) memaksa satu keputusan global pada bingkai yang memuat objek daur ulang dan organik secara bersamaan, sementara prediksi dekat ambang `0,5` rawan salah klasifikasi. | Mengintegrasikan tahap deteksi objek ringan (*YOLOv8/RT-DETR*) sebelum klasifikasi material, serta menerapkan kalibrasi probabilitas (*temperature scaling*) dengan zona inspeksi sekunder (`0,35 ≤ P ≤ 0,65`) pada sistem operasional. | *Target Siklus Berikutnya:* Mengisolasi tiap item sampah secara individual dan meminimalkan risiko kontaminasi jalur daur ulang di fasilitas pemilahan. |
 
 ## 8. CONCLUSION
 
@@ -1366,266 +1358,131 @@ Jelaskan minimal **satu** iterasi perbaikan berdasarkan hasil evaluasi:
 
 **Model Terbaik:**
 
-\[Sebutkan model terbaik berdasarkan evaluasi\]
+**Model 4 — EfficientNetB0 (Optimized)** ditetapkan sebagai model terbaik proyek klasifikasi citra sampah (*Recyclable* vs *Non-Recyclable*) berdasarkan evaluasi akhir pada *Test Set* (`n = 4.463` sampel).
 
 **Alasan:**
 
-\[Jelaskan mengapa model tersebut lebih unggul\]
+* **Performa Klasifikasi Tertinggi:** Mencapai `Accuracy = 0,9673`, `Precision = 0,9691`, `Recall = 0,9699`, `F1-Binary = 0,9695`, `F1-Macro = 0,9671`, dan `ROC-AUC = 0,9940`, dengan total kesalahan hanya `146` dari `4.463` sampel (`3,27%`).
+* **Keseimbangan Prediksi Antar-Kelas:** Selisih antara *False Positive Rate* (`3,58%` atau `74` kasus) dan *False Negative Rate* (`3,01%` atau `72` kasus) sangat kecil, sehingga model tidak bias ke salah satu kelas.
+* **Keunggulan terhadap Pembanding:** Mengungguli *Baseline* (**Logistic Regression**) sebesar `+0,1782` pada `F1-Macro`, mengungguli metode *ensemble* tabular terbaik (**Random Forest**) sebesar `+0,1292` pada `F1-Macro`, serta melampaui **MobileNetV2** sebesar `+0,0075` pada `F1-Macro`.
+* **Stabilitas Generalisasi:** Memiliki *generalization gap* yang sangat kecil antara *Validation Set* (`F1-Macro = 0,9698`) dan *Test Set* (`F1-Macro = 0,9671`), yakni hanya `0,0027` (`0,27%`), membuktikan bahwa model tidak mengalami *overfitting*.
 
 **Pencapaian Goals:**
 
-\[Apakah goals di Section 3.3 tercapai? Jelaskan\]
+Seluruh tujuan (*goals*) yang dirumuskan pada **Section 3.3** telah **tercapai sepenuhnya**:
+
+1. **Integrasi & Kualitas Pipeline Data:** Berhasil menggabungkan tiga sumber dataset publik (*Kaggle Waste Classification*, *TrashNet*, dan *MJU-Waste*) menjadi `29.749` citra bersih dengan partisi *stratified* `70:15:15` dan penerapan ketat prinsip *zero data leakage*.
+2. **Komparasi Lintas Paradigma Pemodelan:** Berhasil merancang, melatih, mengoptimasi, dan mengevaluasi empat model dari dua paradigma berbeda (*Machine Learning* klasik berbasis ekstraksi fitur manual melawan *Deep Learning* berbasis *Transfer Learning* CNN) menggunakan protokol evaluasi yang seragam.
+3. **Target Kinerja & Efisiensi Operasional:** Model terbaik (**EfficientNetB0**) melampaui ambang kelayakan kinerja (`F1-Macro = 0,9671 > 0,90` dan `ROC-AUC = 0,9940 > 0,95`), sekaligus tetap mampu beroperasi pada kecepatan *near real-time* (`85,58 ms/citra` atau `~11,7 FPS` pada CPU tanpa GPU; sementara **MobileNetV2** mencapai `42,57 ms/citra` atau `~23,5 FPS` untuk skenario perangkat *edge*).
+
+---
 
 ### 8.2 Key Insights
 
 **Insight dari Data:**
 
-* \[Insight 1\]
-
-* \[Insight 2\]
-
-* \[Insight 3\]
+* **Keragaman Domain Latar Belakang Meningkatkan Ketahanan Model:** Penggabungan *Waste Classification* (latar putih bersih), *TrashNet* (pencahayaan studio seragam), dan *MJU-Waste* (objek dipegang tangan dengan latar ruangan kompleks) mencegah model bergantung pada artefak latar belakang tertentu sehingga mampu mengenali objek di lingkungan nyata.
+* **Fitur Bentuk dan Tepi Jauh Lebih Diskriminatif daripada Warna Global:** Pada analisis `6.180` fitur tabular, kelompok **HOG Texture & Edge (`5.988` fitur) menyumbang `80,49%`** dari total *Gini importance* Random Forest (dibanding `18,15%` *Color Histogram RGB* dan `1,36%` *HSV*), menegaskan bahwa struktur kontur dan tekstur permukaan merupakan pembeda utama material daur ulang.
+* **Sensitivitas terhadap Deformasi Fisik & Kontaminasi:** Sampah daur ulang yang mengalami perubahan bentuk ekstrem (kardus basah/hancur menyerupai kompos) atau wadah yang tertutup penuh sisa makanan menjadi sumber ambiguitas visual terbesar pada data uji.
 
 **Insight dari Modeling:**
 
-* \[Insight 1\]
+* **Kesesuaian Inductive Bias Menentukan Lonjakan Akurasi:** Konvolusi lokal 2D dan pembagian bobot spasial pada CNN (*MobileNetV2* dan *EfficientNetB0*) secara alami mempertahankan topologi objek serta invariansi posisi, sehingga mengungguli *Random Forest* (`+0,1292` *F1-Macro*) yang kehilangan relasi spasial akibat perataan fitur ke vektor 1D.
+* **Kombinasi Augmentasi & Regularisasi Efektif Menekan Overfitting:** Penerapan *data augmentation*, *class weighting*, *partial fine-tuning* (`30` layer teratas), *Dropout*, *L2 regularization*, dan *Early Stopping* berhasil menghilangkan gejala *overfitting* yang terjadi pada *Random Forest* (`Train Acc = 0,9992` vs `Val Acc = 0,8319`), menghasilkan *gap* latih-validasi di bawah `0,4%` pada kedua arsitektur CNN.
+* **Terdapat Trade-Off Jelas antara Presisi Maksimal dan Kecepatan Edge:** **EfficientNetB0** memberikan akurasi dan *ROC-AUC* tertinggi untuk sistem pemilahan terpusat, sedangkan **MobileNetV2** menawarkan kecepatan inferensi CPU **2,01× lebih cepat** (`42,57 ms` vs `85,58 ms`) dan ukuran model `23,3%` lebih ringkas (`22,66 MB` vs `29,53 MB`) dengan selisih `F1-Macro` hanya `0,0075`.
 
-* \[Insight 2\]
+---
 
 ### 8.3 Ringkasan per Tahap Lifecycle
 
-| Tahap | Keputusan Kunci | Pelajaran | 
-| ----- | ----- | ----- | 
-| **L** – Learning Problem | \[ ... \] | \[ ... \] | 
-| **M** – Model Design | \[ ... \] | \[ ... \] | 
-| **O** – Optimization | \[ ... \] | \[ ... \] | 
-| **P** – Predict & Evaluate | \[ ... \] | \[ ... \] | 
+| Tahap | Keputusan Kunci | Pelajaran |
+| :--- | :--- | :--- |
+| **L** – Learning Problem | Merumuskan klasifikasi biner sampah selaras dengan **SDG 12.5**, menggabungkan tiga dataset publik (`29.749` citra), melakukan standardisasi RGB (`224 × 224`), dan mengunci partisi *stratified* `70:15:15` (`SEED = 42`). | Kualitas integrasi data lintas domain, standardisasi kanal warna sejak awal, dan penguncian *Test Set* mencegah kebocoran data (*data leakage*) serta memastikan evaluasi akhir bersifat objektif. |
+| **M** – Model Design | Membangun empat model pembanding dari dua paradigma: **Logistic Regression** (`96` fitur warna) dan **Random Forest** (`6.180` fitur `RGB/HSV + HOG`) melawan **MobileNetV2** dan **EfficientNetB0** (*Transfer Learning ImageNet*). | Pemahaman *inductive bias* arsitektur sangat krusial: model berbasis vektor 1D mudah mengalami *underfitting* atau *overfitting* pada citra, sedangkan CNN mampu mengekstrak hierarki fitur spasial 2D secara otomatis. |
+| **O** – Optimization | Melakukan *hyperparameter tuning* pada model klasik serta menerapkan *partial fine-tuning* (`30` layer teratas), *data augmentation*, *Dropout* (`0,4` & `0,3`), *L2 regularization* (`1e-4`), `ReduceLROnPlateau`, dan `EarlyStopping` pada CNN. | Optimasi yang terukur pada *Validation Set* meningkatkan `F1-Macro` dari `0,7889` (*Baseline*) menjadi `0,9698` (*EfficientNetB0 Val*), sekaligus menjaga stabilitas konvergensi pelatihan tanpa *overfitting*. |
+| **P** – Predict & Evaluate | Mengeksekusi evaluasi satu kali pada *Test Set* (`4.463` sampel) dengan `threshold = 0,5` tetap, menganalisis *Confusion Matrix*, kurva ROC, *Feature Importance*, *Error Analysis*, dan umpan balik *lifecycle*. | Evaluasi tidak berhenti pada angka akurasi agregat: *error analysis* mengungkap batas kemampuan model pada sampah basah/terkontaminasi dan menjadi dasar terarah untuk iterasi pengembangan berikutnya. |
+
+---
 
 ### 8.4 Kontribusi Proyek
 
-**Manfaat praktis:**
+**Manfaat Praktis:**
 
-\[Jelaskan bagaimana proyek ini dapat digunakan di dunia nyata\]
+Model yang dihasilkan dapat diintegrasikan ke dalam prototipe **tempat sampah pintar (*smart bin*)** berbasis kamera maupun sistem pemilahan awal pada bank sampah dan fasilitas pengelolaan limbah terpadu (TPST). Dengan latensi inferensi `42,57–85,58 ms/citra` pada CPU standar, sistem mampu memberikan umpan balik pemilahan secara otomatis tanpa memerlukan perangkat keras GPU berbiaya tinggi.
 
 **Kontribusi terhadap SDGs:**
 
-\[Jelaskan secara jujur dan terukur bagaimana hasil proyek mendukung target SDG yang dipilih (Bab 2.2), serta keterbatasan kontribusinya\]
+Proyek ini mendukung **SDG 12 (Konsumsi dan Produksi yang Bertanggung Jawab)**, khususnya **Target 12.5** (*mengurangi timbulan limbah secara substansial melalui pencegahan, pengurangan, daur ulang, dan penggunaan kembali*):
 
-**Pembelajaran yang didapat:**
+* **Kontribusi Terukur:** Dengan tingkat akurasi `96,73%` dan kemampuan mendeteksi `96,99%` sampah daur ulang (*Recall = 2.323 / 2.395*) sekaligus menekan kontaminasi sampah non-daur ulang hingga `3,58%` (*FP = 74 / 2.068*), sistem ini berpotensi meningkatkan kemurnian bahan baku daur ulang dan mengurangi volume material bernilai guna yang berakhir di tempat pembuangan akhir (TPA).
+* **Keterbatasan Kontribusi:** Model saat ini masih beroperasi pada tingkat klasifikasi biner (*Recyclable* vs *Non-Recyclable*) untuk satu objek dominan per bingkai citra, sehingga belum memisahkan kategori material spesifik (plastik PET, logam, kertas, kaca) secara multi-kelas maupun mendeteksi banyak objek sekaligus dalam tumpukan sampah padat tanpa tahap deteksi objek (*object detection*) tambahan.
 
-\[Jelaskan apa yang Anda pelajari dari proyek ini\]
+**Pembelajaran yang Didapat:**
 
-## 9. FUTURE WORK (Opsional)
+* Menerapkan siklus hidup *Machine Learning* ujung-ke-ujung (**L → M → O → P**) secara disiplin, mulai dari perumusan masalah berbasis dampak keberlanjutan hingga dokumentasi yang *reproducible*.
+* Memahami secara empiris perbedaan kapasitas representasi fitur rekayasa manual (`RGB/HSV + HOG`) dibandingkan pembelajaran fitur hierarkis pada *Convolutional Neural Network*.
+* Mengasah keterampilan diagnosis model secara kuantitatif dan kualitatif melalui analisis *generalization gap*, *feature importance*, *confusion matrix*, serta inspeksi visual *error analysis*.
 
-Saran pengembangan untuk proyek selanjutnya:
- Centang Sesuai dengan saran anda 
+---
+
+## 9. FUTURE WORK
+
+Saran pengembangan lanjutan berdasarkan temuan *Error Analysis* (`FP = 74`, `FN = 72`) dan evaluasi operasional:
 
 **Data:**
 
-* \[ \] Mengumpulkan lebih banyak data
-
-* \[ \] Menambah variasi data
-
-* \[ \] Feature engineering lebih lanjut
+* [x] Mengumpulkan lebih banyak data (*hard-negative samples* berupa wadah plastik keras non-daur ulang bening dan kardus basah/terdeformasi)
+* [x] Menambah variasi data (pelabelan multi-objek dengan *bounding box* untuk kondisi tumpukan sampah campuran serta perluasan ke klasifikasi multi-kelas jenis material)
+* [ ] Feature engineering lebih lanjut
 
 **Model:**
 
-* \[ \] Mencoba arsitektur DL yang lebih kompleks
-
-* \[ \] Hyperparameter tuning lebih ekstensif
-
-* \[ \] Ensemble methods (combining models)
-
-* \[ \] Transfer learning dengan model yang lebih besar
+* [ ] Mencoba arsitektur DL yang lebih kompleks
+* [ ] Hyperparameter tuning lebih ekstensif
+* [x] Ensemble methods (combining models — menggabungkan prediksi *EfficientNetB0* dan *MobileNetV2* beserta kalibrasi probabilitas *temperature scaling*)
+* [x] Transfer learning dengan model yang lebih besar (integrasi arsitektur *object detection* seperti *YOLOv8* / *RT-DETR* untuk lokalisasi banyak objek sampah dalam satu bingkai)
 
 **Deployment:**
 
-* \[ \] Membuat API (Flask/FastAPI)
-
-* \[ \] Membuat web application (Streamlit/Gradio)
-
-* \[ \] Containerization dengan Docker
-
-* \[ \] Deploy ke cloud (Heroku, GCP, AWS)
+* [x] Membuat API (Flask/FastAPI)
+* [x] Membuat web application (Streamlit/Gradio)
+* [x] Containerization dengan Docker
+* [ ] Deploy ke cloud (Heroku, GCP, AWS)
 
 **Optimization:**
 
-* \[ \] Model compression (pruning, quantization)
+* [x] Model compression (pruning, quantization — konversi ke format *TensorFlow Lite / ONNX INT8* untuk perangkat *edge* seperti Raspberry Pi atau Jetson Nano)
+* [x] Improving inference speed
+* [x] Reducing model size
 
-* \[ \] Improving inference speed
+---
 
-* \[ \] Reducing model size
-
-## 10. REPRODUCIBILITY (WAJIB)
+## 10. REPRODUCIBILITY
 
 ### 10.1 GitHub Repository
 
-**Link Repository:** \[URL GitHub Anda\]
+* **Link Repository:** `[Masukkan URL GitHub Repositori Anda di sini]`
+* **Link Video Pembahasan:** `[Masukkan URL Video Pembahasan Proyek Anda di sini]`
 
-**Repository harus berisi:**
+**Kelengkapan Artefak Repositori:**
 
-* ✅ Notebook Jupyter/Colab dengan hasil running
+* ✅ Notebook Jupyter/Colab lengkap beserta output eksekusi
+* ✅ `requirements.txt` untuk reproduksi pustaka Python
+* ✅ `README.md` terstruktur sesuai tahapan *lifecycle* (**L → M → O → P**)
+* ✅ Struktur direktori terorganisir (`notebooks/`, `models/`, `reports/figures/`, `reports/metrics/`)
+* ✅ `.gitignore` untuk mengecualikan berkas dataset mentah dan berkas model biner berukuran besar (`*.npz`, `*.zip`, `*.joblib`, `*.keras`)
 
-* ✅ Script Python (jika ada)
+**Struktur Folder Proyek (`smart-trash-cv`):**
 
-* ✅ requirements.txt atau environment.yml
-
-* ✅ README.md yang informatif
-
-* ✅ Folder structure yang terorganisir
-
-* ✅ .gitignore (jangan upload dataset besar)
-
-**Saran struktur folder (mengikuti lifecycle):**
-
-```
-project/
-├── data/                 # [L] dataset (jangan upload jika besar)
+```text
+smart-trash-cv/
+├── data/                                        # [L] Metadata split & folder data lokal (diabaikan di .gitignore)
 ├── notebooks/
-│   ├── 01_learning_problem_eda.ipynb      # [L]
-│   ├── 02_data_preparation.ipynb          # [L]
-│   ├── 03_model_design_baseline_ml.ipynb  # [M]
-│   ├── 04_deep_learning_optimization.ipynb# [M+O]
-│   └── 05_evaluation_comparison.ipynb     # [P]
-├── src/                  # script modular
-├── models/               # model tersimpan
-├── reports/figures/
-├── requirements.txt
-└── README.md
-
-```
-
-### 10.2 Environment & Dependencies
-
-**Python Version:** \[3.8 / 3.9 / 3.10 / 3.11\]
-
-**Main Libraries & Versions:**
-
-```
-numpy==1.24.3
-pandas==2.0.3
-scikit-learn==1.3.0
-matplotlib==3.7.2
-seaborn==0.12.2
-
-# Deep Learning Framework (pilih salah satu)
-tensorflow==2.14.0  # atau
-torch==2.1.0        # PyTorch
-
-# Additional libraries (sesuaikan)
-xgboost==1.7.6
-lightgbm==4.0.0
-opencv-python==4.8.0  # untuk computer vision
-nltk==3.8.1           # untuk NLP
-transformers==4.30.0  # untuk BERT, dll
-
-```
-
-### 10.3 Reproducibility Checklist
-
-* \[ \] Random seed ditetapkan (misal 42) di semua library
-
-* \[ \] Notebook dapat dijalankan ulang dari awal sampai akhir
-
-* \[ \] Test set tidak dipakai saat training/tuning
-
-* \[ \] Versi library tercatat
-
-## 11. TIMELINE PENGERJAAN (6 MINGGU)
-
-Pengerjaan mengikuti urutan lifecycle L → M → O → P dengan satu iterasi perbaikan. Rincian tugas per minggu ada di file panduan terpisah: **Panduan_Tahapan_6_Minggu.md**.
-
-| Minggu | Fokus Lifecycle | Aktivitas | Deliverable / Checkpoint | 
-| ----- | ----- | ----- | ----- | 
-| **1** | **L** – Learning Problem | Mahasiswa mengajukan ide sendiri selaras dengan satu SDG, pilih dataset, studi literatur, rumuskan problem statement, target, objective, data (Bab 1–3) | Formulir ide + proposal singkat 1–2 halaman; ide & dataset disetujui dosen. **Checkpoint 1** | 
-| **2** | **L** – Data | Data understanding, EDA (opsional), cleaning, transformasi, splitting (Bab 4–5) | Notebook data preparation + repo GitHub dibuat | 
-| **3** | **M** – Model Design | Rancang & latih Model 1 (baseline) dan Model 2 (advanced); jelaskan hypothesis space & inductive bias (Bab 6.1–6.2) | Hasil baseline & advanced pada validation set. **Checkpoint 2** | 
-| **4** | **M → O** | Tuning Model 2; desain arsitektur Model 3 (deep learning) dan training pertama (Bab 6.2.4, 6.3.1–6.3.5) | Model DL berjalan end-to-end (training awal) | 
-| **5** | **O** – Optimization | Optimasi Model 3: eksperimen learning rate/batch size/regularisasi, plot loss/metric, diagnosis konvergensi (Bab 6.3.4–6.3.7) | Model DL terlatih (≥10 epoch) + tabel eksperimen. **Checkpoint 3** | 
-| **6** | **P** – Predict & Evaluate | Evaluasi test set, perbandingan 3 model, error analysis, iterasi perbaikan, kesimpulan, video, finalisasi repo (Bab 7–10) | Laporan final + GitHub + video + presentasi | 
-
-**Catatan untuk dosen:**
-
-* Enam minggu memberi ruang tambahan untuk tahap Optimization, tempat mahasiswa biasanya paling banyak mengalami kendala (training deep learning, tuning, overfitting).
-
-* Tiga checkpoint (akhir minggu 1, 3, dan 5) membantu mendeteksi keterlambatan lebih awal.
-
-## 12. RUBRIK PENILAIAN (USULAN)
-
-| Komponen | Tahap | Bobot | 
-| ----- | ----- | ----- | 
-| Orisinalitas ide mahasiswa & keterkaitan dengan SDGs (Bab 2.2) | L | 10% | 
-| Problem formulation (target, objective, data), latar belakang & referensi | L | 10% | 
-| Data understanding & data preparation (tanpa data leakage) | L | 10% | 
-| Model design: baseline & advanced + justifikasi hypothesis space/inductive bias | M | 15% | 
-| Model deep learning: arsitektur, training ≥10 epoch, plot loss/metric | M + O | 15% | 
-| Optimization: tuning hyperparameter, regularisasi, perbandingan eksperimen | O | 10% | 
-| Evaluasi: metrik relevan, perbandingan 3 model, error analysis, iterasi lifecycle | P | 20% | 
-| Reproducibility: GitHub, README, requirements, struktur folder | – | 5% | 
-| Video pembahasan & kualitas penulisan laporan | – | 5% | 
-| **Total** |  | **100%** | 
-
-> Bobot dapat disesuaikan dengan kebijakan mata kuliah.
-
-## LAMPIRAN A. SDGs SEBAGAI SUMBER IDE
-
-Referensi resmi: [Transforming our world: the 2030 Agenda for Sustainable Development](https://sdgs.un.org/2030agenda)
-
-**Aturan ide:**
-
-* Ide **harus berasal dari mahasiswa**, bukan dari daftar contoh di bawah. Contoh hanya inspirasi.
-
-* Pilih **satu** SDG utama dan sebutkan target (nomor target) yang relevan.
-
-* Masalah harus nyata, spesifik, dan dapat dirumuskan sebagai tugas ML (klasifikasi, regresi, forecasting, dll.).
-
-* Dataset harus tersedia (publik atau dikumpulkan sendiri secara etis) dan cukup untuk melatih tiga model, termasuk deep learning.
-
-* Disarankan setiap mahasiswa/kelompok memiliki ide yang berbeda; dosen memeriksa di Checkpoint 1.
-
-| SDG | Nama (Indonesia) | Contoh arah ide ML (inspirasi) | 
-| ----- | ----- | ----- | 
-| 1 | Tanpa Kemiskinan | Prediksi tingkat kemiskinan wilayah dari data sosial-ekonomi (tabular) | 
-| 2 | Tanpa Kelaparan | Klasifikasi penyakit daun tanaman (image); prediksi hasil panen (tabular) | 
-| 3 | Kehidupan Sehat dan Sejahtera | Deteksi penyakit dari data klinis atau citra medis; prediksi risiko diabetes | 
-| 4 | Pendidikan Berkualitas | Prediksi risiko putus studi/performa siswa; analisis ulasan pembelajaran (teks) | 
-| 5 | Kesetaraan Gender | Deteksi ujaran kebencian atau bias gender pada teks | 
-| 6 | Air Bersih dan Sanitasi Layak | Prediksi kelayakan/kualitas air minum (tabular) | 
-| 7 | Energi Bersih dan Terjangkau | Forecasting konsumsi atau produksi energi (time series) | 
-| 8 | Pekerjaan Layak dan Pertumbuhan Ekonomi | Klasifikasi lowongan kerja atau prediksi pengangguran | 
-| 9 | Industri, Inovasi, dan Infrastruktur | Deteksi kerusakan jalan (image); predictive maintenance | 
-| 10 | Berkurangnya Kesenjangan | Pengenalan bahasa isyarat (image); analisis akses layanan publik | 
-| 11 | Kota dan Permukiman yang Berkelanjutan | Prediksi kualitas udara kota; prediksi kepadatan lalu lintas | 
-| 12 | Konsumsi dan Produksi yang Bertanggung Jawab | Klasifikasi jenis sampah (image); prediksi limbah makanan | 
-| 13 | Penanganan Perubahan Iklim | Prediksi curah hujan/suhu; deteksi titik api atau kebakaran hutan | 
-| 14 | Ekosistem Lautan | Klasifikasi spesies ikan; deteksi sampah laut atau kesehatan terumbu karang | 
-| 15 | Ekosistem Daratan | Klasifikasi spesies flora/fauna; deteksi deforestasi dari citra | 
-| 16 | Perdamaian, Keadilan, dan Kelembagaan yang Tangguh | Deteksi hoaks/berita palsu (teks); deteksi fraud | 
-| 17 | Kemitraan untuk Mencapai Tujuan | Sistem rekomendasi kolaborasi/mitra; analisis data terbuka pemerintah | 
-
-## LAMPIRAN B. FORMULIR PENGAJUAN IDE (DIKUMPULKAN PADA CHECKPOINT 1)
-
-| Komponen | Isian Mahasiswa | 
-| ----- | ----- | 
-| Nama / NIM | \[ ... \] | 
-| Judul ide | \[ ... \] | 
-| SDG & target yang dipilih | \[ ... \] | 
-| Masalah nyata yang diangkat | \[ ... \] | 
-| Tugas ML (Target & jenis tugas) | \[ ... \] | 
-| Objective & metrik utama | \[ ... \] | 
-| Dataset (sumber, URL, ukuran, jenis data) | \[ ... \] | 
-| Rencana tiga model (baseline / advanced / deep learning) | \[ ... \] | 
-| Risiko & pertimbangan etika (bias, privasi) | \[ ... \] | 
-| Referensi awal (minimal 2) | \[ ... \] | 
-
-**Kriteria persetujuan dosen:**
-
-* \[ \] Ide berasal dari mahasiswa dan tidak duplikat
-
-* \[ \] Selaras jelas dengan satu SDG dan targetnya
-
-* \[ \] Dapat dirumuskan sebagai masalah ML dengan target yang jelas
-
-* \[ \] Dataset tersedia, legal/etis digunakan, dan cukup besar
-
-* \[ \] Layak untuk tiga model termasuk deep learning dalam 6 minggu
+│   ├── 01_learning_problem_eda.ipynb            # [L] Rumusan masalah, SDG 12.5, & eksplorasi data awal
+│   ├── 02_data_preparation.ipynb                # [L] Pembersihan, standardisasi RGB, fitur HOG, & split 70:15:15
+│   ├── 03_model_design_baseline_ml.ipynb        # [M] Desain & evaluasi Baseline (LogReg) & Advanced ML (RF)
+│   ├── 04_tuning_advanced_ml.ipynb              # [O] Hyperparameter tuning model Machine Learning klasik
+│   ├── 04_deep_learning_design.ipynb            # [M] Desain arsitektur Transfer Learning (MobileNetV2 & EfficientNetB0)
+│   ├── 05_deep_learning_optimization.ipynb      # [O] Fine-tuning, regularisasi, & eksperimen optimasi CNN
+│   └── 06_final_evaluation.ipynb                # [P] Evaluasi akhir satu kali pada Test Set & error analysis
+├── models/                                      # Artefak model terlatih (.joblib & .keras;gu
