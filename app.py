@@ -1,3 +1,4 @@
+import os
 import re
 import time
 import json
@@ -10,6 +11,7 @@ import streamlit as st
 import tensorflow as tf
 from PIL import Image
 from skimage.feature import hog
+from huggingface_hub import snapshot_download
 
 
 st.set_page_config(
@@ -18,8 +20,13 @@ st.set_page_config(
     layout="wide",
 )
 
+# ==============================================================================
+# KONFIGURASI REPO HUGGING FACE & DIREKTORI LOKAL
+# ==============================================================================
+HF_REPO_ID = "mrards14/smart-cv-trash"
+
 BASE_DIR = Path(__file__).resolve().parent
-MODELS_DIR = BASE_DIR / "models"
+LOCAL_MODELS_DIR = BASE_DIR / "models"
 FINAL_METRICS_PATH = BASE_DIR / "reports" / "metrics" / "final_test_metrics.json"
 VALIDATION_METRIC_PATHS = (
     BASE_DIR / "reports" / "metrics" / "baseline_tuned_metrics.json",
@@ -31,13 +38,44 @@ CLASSICAL_FEATURE_COUNT = 6180
 BASELINE_FEATURE_COUNT = 96
 
 
-def discover_model_artifacts():
-    if not MODELS_DIR.exists():
+# ==============================================================================
+# SINKRONISASI MODEL DARI HUGGING FACE HUB
+# ==============================================================================
+@st.cache_resource(show_spinner=f"Mengunduh artefak model dari Hugging Face ({HF_REPO_ID})...")
+def sync_hf_models(repo_id: str) -> Path:
+    # Mengambil token otomatis jika diatur di st.secrets atau env variable (opsional untuk repo publik)
+    hf_token = None
+    try:
+        hf_token = st.secrets.get("HF_TOKEN")
+    except Exception:
+        hf_token = os.environ.get("HF_TOKEN")
+
+    try:
+        downloaded_dir = snapshot_download(
+            repo_id=repo_id,
+            repo_type="model",
+            allow_patterns=["*.keras", "*.joblib", "*.json"],
+            token=hf_token,
+        )
+        return Path(downloaded_dir)
+    except Exception as exc:
+        if LOCAL_MODELS_DIR.exists():
+            st.warning(
+                f"Gagal terhubung ke Hugging Face ({exc}). Menggunakan folder lokal `{LOCAL_MODELS_DIR}`."
+            )
+            return LOCAL_MODELS_DIR
+        raise RuntimeError(
+            f"Gagal mengunduh model dari Hugging Face `{repo_id}` dan folder lokal `{LOCAL_MODELS_DIR}` tidak ditemukan: {exc}"
+        ) from exc
+
+
+def discover_model_artifacts(models_root: Path):
+    if not models_root.exists():
         return []
     return sorted(
         (
             path
-            for path in MODELS_DIR.iterdir()
+            for path in models_root.rglob("*")
             if path.is_file()
             and path.name.lower() != "standard_scaler.joblib"
             and path.suffix.lower() in {".keras", ".joblib"}
@@ -46,7 +84,29 @@ def discover_model_artifacts():
     )
 
 
-def display_model_name(path):
+def discover_scaler(models_root: Path):
+    # Cari di cache Hugging Face terlebih dahulu, lalu fallback ke folder lokal
+    hf_scaler = next(models_root.rglob("standard_scaler.joblib"), None)
+    if hf_scaler and hf_scaler.is_file():
+        return hf_scaler
+
+    candidates = (
+        LOCAL_MODELS_DIR / "standard_scaler.joblib",
+        BASE_DIR / "processed" / "standard_scaler.joblib",
+    )
+    return next((path for path in candidates if path.is_file()), None)
+
+
+def resolve_metrics_file(default_local_path: Path, models_root: Path) -> Path | None:
+    if default_local_path.is_file():
+        return default_local_path
+    hf_match = next(models_root.rglob(default_local_path.name), None)
+    if hf_match and hf_match.is_file():
+        return hf_match
+    return None
+
+
+def display_model_name(path: Path):
     name = path.stem.replace("_optimized_best", "").replace("_best", "")
     name = re.sub(r"[_-]+", " ", name).title()
     return (
@@ -56,7 +116,7 @@ def display_model_name(path):
     )
 
 
-def model_family(name):
+def model_family(name: str):
     normalized = re.sub(r"[^a-z0-9]", "", name.lower())
     if "efficientnetb0" in normalized:
         return "efficientnetb0"
@@ -69,19 +129,23 @@ def model_family(name):
     return None
 
 
-def select_best_artifact(artifacts):
-    if not FINAL_METRICS_PATH.is_file():
+def select_best_artifact(artifacts, models_root: Path):
+    final_metrics_file = resolve_metrics_file(FINAL_METRICS_PATH, models_root)
+    if final_metrics_file is None:
         raise FileNotFoundError(
-            f"Laporan evaluasi final tidak ditemukan: {FINAL_METRICS_PATH}"
+            f"Laporan evaluasi final tidak ditemukan di lokal ({FINAL_METRICS_PATH}) "
+            f"maupun di repo Hugging Face ({HF_REPO_ID})."
         )
 
-    with FINAL_METRICS_PATH.open(encoding="utf-8") as metrics_file:
+    with final_metrics_file.open(encoding="utf-8") as metrics_file:
         final_report = json.load(metrics_file)
 
     model_scores = []
-    for metrics_path in VALIDATION_METRIC_PATHS:
-        if not metrics_path.is_file():
+    for default_path in VALIDATION_METRIC_PATHS:
+        metrics_path = resolve_metrics_file(default_path, models_root)
+        if metrics_path is None:
             continue
+
         with metrics_path.open(encoding="utf-8") as metrics_file:
             validation_report = json.load(metrics_file)
 
@@ -103,9 +167,7 @@ def select_best_artifact(artifacts):
                         (float(score), model_name, model_family(model_name))
                     )
 
-    model_scores = [
-        result for result in model_scores if result[2] is not None
-    ]
+    model_scores = [result for result in model_scores if result[2] is not None]
     model_scores.sort(reverse=True)
 
     for score, model_name, family in model_scores:
@@ -136,27 +198,19 @@ def select_best_artifact(artifacts):
     )
 
 
-@st.cache_resource(show_spinner="Memuat model...")
-def load_keras_model(model_path):
+@st.cache_resource(show_spinner="Memuat model Deep Learning...")
+def load_keras_model(model_path: str):
     return tf.keras.models.load_model(model_path, compile=False)
 
 
 @st.cache_resource(show_spinner="Memuat model Machine Learning...")
-def load_classical_model(model_path):
+def load_classical_model(model_path: str):
     return joblib.load(model_path)
 
 
 @st.cache_resource(show_spinner="Memuat scaler...")
-def load_feature_scaler(scaler_path):
+def load_feature_scaler(scaler_path: str):
     return joblib.load(scaler_path)
-
-
-def discover_scaler():
-    candidates = (
-        MODELS_DIR / "standard_scaler.joblib",
-        BASE_DIR / "processed" / "standard_scaler.joblib",
-    )
-    return next((path for path in candidates if path.is_file()), None)
 
 
 def discover_prediction_artifacts(model_paths, scaler_path):
@@ -213,8 +267,7 @@ def classical_probability(model, features, scaler_path):
     if feature_count == BASELINE_FEATURE_COUNT:
         if scaler_path is None:
             raise FileNotFoundError(
-                "Baseline Logistic Regression membutuhkan standard_scaler.joblib "
-                "di folder models/."
+                "Baseline Logistic Regression membutuhkan standard_scaler.joblib."
             )
         scaler = load_feature_scaler(str(scaler_path))
         if getattr(scaler, "n_features_in_", None) != features.shape[1]:
@@ -265,8 +318,17 @@ def positive_probability(model, image_array):
     return float(prediction.reshape(-1)[0])
 
 
-model_artifacts = discover_model_artifacts()
-scaler_path = discover_scaler()
+# ==============================================================================
+# EKSEKUSI UTAMA APLIKASI
+# ==============================================================================
+try:
+    models_root = sync_hf_models(HF_REPO_ID)
+except RuntimeError as err:
+    st.error(str(err))
+    st.stop()
+
+model_artifacts = discover_model_artifacts(models_root)
+scaler_path = discover_scaler(models_root)
 prediction_artifacts, _ = discover_prediction_artifacts(
     model_artifacts,
     scaler_path,
@@ -274,13 +336,14 @@ prediction_artifacts, _ = discover_prediction_artifacts(
 
 st.title("♻️ Prediksi Jenis Sampah")
 st.markdown(
-    "Unggah gambar sampah untuk mengklasifikasikannya menggunakan model terbaik."
+    f"Unggah gambar sampah untuk mengklasifikasikannya menggunakan model terbaik "
+    f"dari repositori Hugging Face [`{HF_REPO_ID}`](https://huggingface.co/{HF_REPO_ID})."
 )
 
 st.subheader("Klasifikasi gambar")
 if not prediction_artifacts:
     st.warning(
-        f"Tidak ada model dengan preprocessing yang diperlukan untuk prediksi di `{MODELS_DIR}`."
+        f"Tidak ada model dengan preprocessing yang diperlukan untuk prediksi di `{HF_REPO_ID}`."
     )
 else:
     try:
@@ -289,7 +352,7 @@ else:
             best_model_name,
             best_f1_macro,
             threshold,
-        ) = select_best_artifact(prediction_artifacts)
+        ) = select_best_artifact(prediction_artifacts, models_root)
     except (FileNotFoundError, json.JSONDecodeError) as error:
         st.error(f"Tidak dapat menentukan model terbaik: {error}")
         st.stop()
