@@ -1459,11 +1459,13 @@ Saran pengembangan lanjutan berdasarkan temuan *Error Analysis* (`FP = 74`, `FN 
 
 ### Menjalankan Dashboard Streamlit
 
-Install dependensi lalu jalankan aplikasi dari root repositori:
+Gunakan Python 3.12 agar kompatibel dengan `scikit-learn==1.6.1` yang dipakai artefak model. Jalankan perintah berikut dari root repositori di PowerShell:
 
 ```powershell
-pip install -r requirements.txt
-streamlit run app.py
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
 Aplikasi hanya menampilkan alur prediksi gambar dan otomatis memilih model dengan F1-Macro validasi tertinggi dari laporan evaluasi serta artefak yang tersedia. Threshold klasifikasi mengikuti nilai yang digunakan pada evaluasi final, tanpa kontrol threshold di antarmuka. Model CNN memakai preprocessing yang tertanam di model; model klasik memerlukan fitur histogram warna + HOG, dan Logistic Regression juga memerlukan `standard_scaler.joblib` di `models/`.

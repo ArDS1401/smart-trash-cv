@@ -7,3 +7,4 @@ pandas
 pillow
 opencv-python-headless
 scikit-image
+huggingface-hub
