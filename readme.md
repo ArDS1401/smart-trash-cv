@@ -643,51 +643,91 @@ Oleh karena itu, penyeimbangan data dilakukan tanpa menduplikasi atau menghapus 
 
 **Teori Singkat:**
 
-\[Jelaskan secara singkat bagaimana model ini bekerja\]
+*Logistic Regression* adalah algoritma klasifikasi biner probabilistik yang menghitung kombinasi linear dari vektor fitur input $z = \mathbf{w}^\top \mathbf{x} + b$, kemudian memetakannya ke dalam rentang probabilitas $[0, 1]$ menggunakan fungsi aktivasi *sigmoid*:
+
+$$P(y = 1 \mid \mathbf{x}) = \sigma(z) = \frac{1}{1 + e^{-(\mathbf{w}^\top \mathbf{x} + b)}}$$
+
+Parameter bobot $\mathbf{w}$ dan bias $b$ dipelajari dengan meminimalkan *Binary Cross-Entropy Loss* (*log-loss*) yang disertai penalti regularisasi L2. Kelas prediksi ditentukan dengan membandingkan probabilitas keluaran terhadap ambang batas keputusan (*decision threshold*), secara bawaan $\tau = 0,5$.
 
 **Alasan Pemilihan:**
 
-\[Mengapa memilih model ini sebagai baseline?\]
+- Sederhana, sangat cepat dilatih pada CPU tanpa memerlukan GPU, dan koefisien bobotnya mudah diinterpretasikan.
+- Menggunakan 96 fitur **Color Histogram RGB** sebagai representasi visual dasar, sehingga berfungsi sebagai tolak ukur batas bawah (*lower-bound benchmark*) untuk mengukur seberapa jauh pemisahan linear berbasis warna mampu membedakan sampah *Recyclable* dan *Non-Recyclable* sebelum beralih ke model non-linear dan *Deep Learning*.
 
 #### 6.1.2 Hypothesis Space & Inductive Bias  **\[M\]**
 
-* **Model family / arsitektur:** \[misal: model linear\]
+* **Model family / arsitektur:** Model linear probabilistik (*Generalized Linear Model* dengan fungsi *link logit*).
 
-* **Hypothesis space:** \[himpunan fungsi yang dapat direpresentasikan, misal: batas keputusan linear\]
+* **Hypothesis space:** Himpunan seluruh fungsi pemisah linear berbentuk *hyperplane* di ruang fitur berdimensi 96: $$\mathcal{H} = \{ h(\mathbf{x}) = \sigma(\mathbf{w}^\top \mathbf{x} + b) \mid \mathbf{w} \in \mathbb{R}^{96}, \; b \in \mathbb{R} \}$$ Model tidak dapat membentuk batas keputusan melengkung (*non-linear*) maupun menangkap interaksi antar-kanal warna tanpa rekayasa fitur polinomial.
 
-* **Inductive bias / asumsi:** \[misal: hubungan fitur-target linear, fitur independen\]
+* **Inductive bias / asumsi:** **Inductive bias / asumsi:**
+  1. **Linear Separability:** Mengasumsikan kelas *Recyclable* dan *Non-Recyclable* dapat dipisahkan secara memadai oleh satu bidang datar di ruang histogram warna.
+  2. **Additive Feature Independence:** Mengasumsikan kontribusi setiap *bin* intensitas warna bersifat aditif dan saling independen terhadap log-odds kelas target.
+  3. **Smoothness via L2 Penalty:** Regularisasi L2 mengutamakan vektor bobot yang kecil dan tersebar merata untuk mencegah sensitivitas berlebih terhadap *noise* piksel.
 
-* **Implikasi terhadap dataset Anda:** \[apakah asumsi cocok dengan data?\]
+* **Implikasi terhadap dataset Anda:** Meskipun sampah organik cenderung memiliki spektrum warna alami (hijau, cokelat) dan sampah anorganik cenderung cerah atau metalik, *Color Histogram* membuang seluruh informasi spasial dan bentuk objek. Akibatnya, model mudah terkecoh oleh botol plastik bening, kertas putih/cokelat, atau pencahayaan latar belakang, sehingga performanya terbatas sesuai peran dari *baseline*.
 
 #### 6.1.3 Implementasi (Ringkas)  **\[M\]**
 
-```
-# Contoh kode (opsional, bisa dipindah ke GitHub)
+```python
+import numpy as np
 from sklearn.linear_model import LogisticRegression
 
-model_baseline = LogisticRegression(C=1.0, max_iter=100)
-model_baseline.fit(X_train, y_train)
-y_pred_baseline = model_baseline.predict(X_test)
+# Muat 96 fitur Color Histogram RGB hasil preprocessing
+data = np.load("classical_features.npz")
+X_train, y_train = data["X_train"][:, :96], data["y_train"]
+X_val,   y_val   = data["X_val"][:, :96],   data["y_val"]
 
+# Model 1: Baseline Logistic Regression
+model_baseline = LogisticRegression(
+    penalty="l2",
+    C=1.0,
+    solver="lbfgs",
+    max_iter=1000,
+    class_weight="balanced",
+    random_state=42
+)
+model_baseline.fit(X_train, y_train)
+
+# Prediksi awal pada validation set (4.462 citra)
+y_val_proba = model_baseline.predict_proba(X_val)[:, 1]
+y_val_pred  = model_baseline.predict(X_val)
 ```
 
 #### 6.1.4 Optimization: Objective, Hyperparameter & Regularisasi  **\[O\]**
 
-**Objective/loss yang dioptimalkan:** \[misal: log-loss + L2\]
+**Objective/loss yang dioptimalkan:** *Weighted Binary Cross-Entropy* (*Log-Loss*) dengan regularisasi **L2 (*Ridge*)** untuk menekan besar bobot koefisien pada 96 fitur histogram warna RGB dan mencegah *overfitting*. Fungsi objektif yang diminimalkan dirumuskan sebagai:
+
+$$\mathcal{L}(w, b) = -\frac{1}{N} \sum_{i=1}^{N} w_{y_i} \left[ y_i \log(\hat{p}_i) + (1 - y_i) \log(1 - \hat{p}_i) \right] + \frac{1}{2C} \Vert{}w\Vert{}_2^2$$
+
+dengan bobot kelas $w_{y_i}$ dihitung secara proporsional terbalik terhadap distribusi kelas pada *training set* (`{0: 1.0788, 1: 0.9319}`). Selain konfigurasi awal, dilakukan eksplorasi *Hyperparameter Grid Search* sebanyak **60 kombinasi** pada *validation set* untuk menguji variasi invers kekuatan regularisasi $C \in [0.001, 100.0]$, jenis penalti (`L1` vs. `L2`), algoritma *solver* (`lbfgs` vs. `liblinear`), serta skema pembobotan kelas (`balanced` vs. `None`).
 
 **Parameter yang digunakan:**
 
-```
-[Tuliskan parameter penting, contoh:]
-- C (regularization): 1.0
+```text
+# Konfigurasi Baseline Awal (03_baseline_model)
 - solver: 'lbfgs'
-- max_iter: 100
+- penalty: 'l2'
+- C (regularization): 1.0
+- class_weight: 'balanced' ({0: 1.0788, 1: 0.9319})
+- max_iter: 1000 (konvergen pada iterasi ke-74)
+- random_state: 42
 
+# Konfigurasi Terbaik Hasil Grid Search (04_optimization_tuning)
+- solver: 'lbfgs'
+- penalty: 'l2'
+- C (regularization): 10.0
+- class_weight: 'balanced' ({0: 1.0788, 1: 0.9319})
+- max_iter: 1000
+- random_state: 42
 ```
 
 #### 6.1.5 Hasil Awal  **\[O → P\]**
 
-**\[Tuliskan hasil awal pada validation set; evaluasi akhir pada test set dijelaskan di Bab 7\]**
+1. **Generalisasi Stabil (Bebas *Overfitting*):** Selisih skor latih dan validasi bernilai negatif kecil, menunjukkan model linear tidak mengalami *overfitting* terhadap data latih.
+2. **Batas Kapasitas Fitur Linear (*Capacity Ceiling*):** Optimasi hyperparameter hanya meningkatkan `Val F1-Macro` sebesar `+0.0005` (`0.8012` $\rightarrow$ `0.8017`). Hal ini mengonfirmasi bahwa model linear telah mencapai batas optimal representasi 96 fitur histogram warna RGB (tanpa informasi bentuk maupun tekstur spasial).
+3. **Dampak *Decision Threshold Tuning*:** Pergeseran ambang keputusan dari $\tau = 0.500$ ke **$\tau = 0.515$** menyeimbangkan sensitivitas prediksi antar kelas sehingga mendorong peningkatan skor akhir validasi menjadi **`Accuracy = 0.8055`** dan **`F1-Macro = 0.8041`** (`+0.0029` dari *baseline* awal).
+4. **Artefak Model Terkunci untuk Bab 7:** Model optimal beserta parameter ambang $\tau = 0.515$ telah disimpan ke dalam artefak `tuned_logreg.joblib`, `tuned_val_metrics.json`, dan `tuned_val_preds.npz` sebagai tolok ukur (*benchmark*) *Classical ML* sebelum dibandingkan dengan arsitektur *Deep Learning*.
 
 ### 6.2 Model 2 — ML / Advanced Model
 
@@ -772,65 +812,65 @@ y_pred_advanced = model_advanced.predict(X_test)
 
 ### 6.3 Model 3 — Deep Learning Model (WAJIB)
 
-#### 6.3.1 Deskripsi Model  **\[M\]**
+#### 6.3.1 Deskripsi Model **\[M\]**
 
-**Nama Model:** \[Nama arsitektur, misal: CNN / LSTM / MLP\]
+**Nama Model:** MobileNetV2 (`MobileNetV2_TrashClassifier` — Transfer Learning CNN)
 
- (Centang) Jenis Deep Learning: 
+(Centang) Jenis Deep Learning:
 
-* \[ \] Multilayer Perceptron (MLP) - untuk tabular
-
-* \[ \] Convolutional Neural Network (CNN) - untuk image
-
-* \[ \] Recurrent Neural Network (LSTM/GRU) - untuk sequential/text
-
-* \[ \] Transfer Learning - untuk image
-
-* \[ \] Transformer-based - untuk NLP
-
-* \[ \] Autoencoder - untuk unsupervised
-
-* \[ \] Neural Collaborative Filtering - untuk recommender
+- [ ] Multilayer Perceptron (MLP) - untuk tabular
+- [x] Convolutional Neural Network (CNN) - untuk image
+- [ ] Recurrent Neural Network (LSTM/GRU) - untuk sequential/text
+- [x] Transfer Learning - untuk image
+- [ ] Transformer-based - untuk NLP
+- [ ] Autoencoder - untuk unsupervised
+- [ ] Neural Collaborative Filtering - untuk recommender
 
 **Alasan Pemilihan:**
+Arsitektur **MobileNetV2** dengan pendekatan *Transfer Learning* dipilih karena karakteristik dataset berupa citra visual sampah beresolusi tinggi (20.825 citra latih dan 4.462 citra validasi) untuk klasifikasi biner. MobileNetV2 memanfaatkan blok *Inverted Residual* dan operasi *Depthwise Separable Convolution* yang membuat jumlah parameternya sangat ringan (~2,43 juta parameter), sehingga efisien secara komputasi, cepat dilatih pada GPU, serta ideal untuk skenario *deployment* pada perangkat *edge* maupun aplikasi *mobile* klasifikasi sampah. Selain itu, penggunaan bobot *pre-trained* dari dataset **ImageNet** memungkinkan model mengekstraksi fitur visual tingkat rendah hingga tingkat tinggi secara optimal sejak awal pelatihan tanpa harus mempelajari representasi dasar dari nol.
 
-\[Mengapa arsitektur ini cocok untuk dataset Anda?\]
+---
 
-#### 6.3.2 Arsitektur Model, Hypothesis Space & Inductive Bias  **\[M\]**
+#### 6.3.2 Arsitektur Model, Hypothesis Space & Inductive Bias **\[M\]**
 
-**Inductive bias arsitektur:** \[misal: CNN → lokalitas & translation invariance; LSTM → ketergantungan sekuensial; MLP → tanpa asumsi struktur\]
+**Inductive bias arsitektur:**
+* **Locality & Spatial Translation Equivariance (CNN):** Operasi konvolusi 2D mengasumsikan bahwa ciri visual suatu objek sampah ditentukan oleh pola keterkaitan piksel lokal yang saling berdekatan, serta objek sampah tetap dapat dikenali secara konsisten meskipun posisi atau orientasinya bergeser di dalam bingkai citra.
+* **Hierarchical Feature Composition:** Representasi visual yang kompleks (seperti bentuk botol plastik penyok, lipatan kardus, atau tekstur sisa makanan) dibangun secara hierarkis dari komposisi fitur sederhana pada layer-layer awal (seperti tepi, sudut, gradien warna, dan tekstur permukaan) menuju fitur semantik abstrak pada layer yang lebih dalam.
 
-**Hypothesis space:** \[kapasitas model: jumlah layer, unit, parameter\]
+**Hypothesis space:**
+Kapasitas model mencakup keseluruhan fungsi pemetaan non-linear dari ruang input citra RGB berdimensi $224 \times 224 \times 3$ ke ruang probabilitas biner $[0, 1]$. Arsitektur ini menggabungkan *backbone* `MobileNetV2` (alpha = `1.00`, tanpa *top layer*, bobot *ImageNet* dibekukan/`trainable=False`) dengan *custom classification head* yang terdiri atas *Global Average Pooling*, *Batch Normalization*, dua layer *Dropout* (rate `0.3` dan `0.2`), serta dua layer *Fully Connected* (`Dense` 128 unit ReLU dan `Dense` 1 unit Sigmoid). Pada tahap pelatihan awal (*initial training / sanity check*), hanya bobot pada *classification head* yang diperbarui, sementara parameter ekstraktor fitur pada *backbone* dipertahankan.
 
 **Deskripsi Layer:**
 
-\[Jelaskan arsitektur secara detail atau buat tabel\]
+| No. | Nama Layer (`Type`) | Konfigurasi Utama | Output Shape | Jumlah Parameter |
+| :--- | :--- | :--- | :--- | :--- |
+| 1 | `input_image` (`InputLayer`) | Input citra RGB | `(None, 224, 224, 3)` | `0` |
+| 2 | `gpu_data_augmentation` (`Sequential`) | RandomFlip, Rotation (`0.2`), Zoom (`0.15`), Contrast (`0.15`) | `(None, 224, 224, 3)` | `0` |
+| 3 | `mobilenet_rescaling` (`Rescaling`) | `scale=1.0/127.5`, `offset=-1.0` (rentang `[-1.0, 1.0]`) | `(None, 224, 224, 3)` | `0` |
+| 4 | `mobilenetv2_1.00_224` (`Functional`) | Pre-trained ImageNet (`include_top=False`, `trainable=False`) | `(None, 7, 7, 1280)` | `2,257,984` |
+| 5 | `global_avg_pool` (`GlobalAveragePooling2D`) | Agregasi spasial fitur peta konvolusi | `(None, 1280)` | `0` |
+| 6 | `head_batch_norm` (`BatchNormalization`) | Normalisasi aktivasi fitur sebelum *dense layer* | `(None, 1280)` | `5,120` |
+| 7 | `head_dropout_1` (`Dropout`) | `rate = 0.3` (regularisasi *overfitting*) | `(None, 1280)` | `0` |
+| 8 | `head_dense_128` (`Dense`) | `units = 128`, `activation = 'relu'` | `(None, 128)` | `163,968` |
+| 9 | `head_dropout_2` (`Dropout`) | `rate = 0.2` (regularisasi lanjutan) | `(None, 128)` | `0` |
+| 10 | `output_probability` (`Dense`) | `units = 1`, `activation = 'sigmoid'` | `(None, 1)` | `129` |
 
-**Contoh:**
+* **Total parameters:** `2,427,201` (9,26 MB)
+* **Trainable parameters:** `166,657` (651,00 KB)
+* **Non-trainable parameters:** `2,260,544` (8,62 MB)
 
-```
-1. Input Layer: shape (224, 224, 3)
-2. Conv2D: 32 filters, kernel (3,3), activation='relu'
-3. MaxPooling2D: pool size (2,2)
-4. Conv2D: 64 filters, kernel (3,3), activation='relu'
-5. MaxPooling2D: pool size (2,2)
-6. Flatten
-7. Dense: 128 units, activation='relu'
-8. Dropout: 0.5
-9. Dense: 10 units, activation='softmax'
+---
 
-Total parameters: [jumlah]
-Trainable parameters: [jumlah]
+#### 6.3.3 Input & Preprocessing Khusus **\[M\]**
 
-```
-
-#### 6.3.3 Input & Preprocessing Khusus  **\[M\]**
-
-**Input shape:** \[Sebutkan dimensi input\]
+**Input shape:** `(224, 224, 3)` — citra berwarna (RGB 3 kanal) dengan tinggi 224 piksel dan lebar 224 piksel, diproses dalam ukuran *mini-batch* 32 citra `(32, 224, 224, 3)`.
 
 **Preprocessing khusus untuk DL:**
-
-* \[Sebutkan preprocessing khusus seperti normalisasi, augmentasi, dll.\]
+* **Decoding & Penyeragaman Dimensi Citra:** Setiap berkas citra dibaca dan di-*decode* secara eksplisit ke dalam 3 kanal warna RGB (`tf.io.decode_image(..., channels=3)`), kemudian diubah ukurannya (*resizing*) menjadi `224 × 224` piksel dengan tipe tensor `float32` pada rentang nilai awal `[0.00, 255.00]`.
+* **Optimasi Pipeline Data (`tf.data`):** Dataset latih diacak menggunakan `shuffle(buffer_size=10000)`, dikelompokkan per 32 sampel (`batch(32)`), serta dimuat secara asinkron menggunakan `prefetch(tf.data.AUTOTUNE)` untuk meminimalkan latensi I/O antara CPU dan GPU.
+* **Augmentasi Data Paralel pada GPU (`gpu_data_augmentation`):** Diterapkan secara *on-the-fly* di dalam arsitektur model saat fase pelatihan untuk memperkaya variasi visual dan mencegah *overfitting*, meliputi `RandomFlip("horizontal_and_vertical")`, `RandomRotation(0.2)`, `RandomZoom(0.15)`, dan `RandomContrast(0.15)`.
+* **Normalisasi / Rescaling Piksel Khusus MobileNetV2:** Menggunakan layer `Rescaling(scale=1.0/127.5, offset=-1.0)` untuk mengonversi distribusi intensitas piksel dari `[0.0, 255.0]` menjadi rentang simetris `[-1.0, 1.0]` sesuai standar *pre-training* MobileNetV2.
+* **Penyeimbangan Bobot Kelas (`class_weight`):** Menerapkan pembobotan kelas (`{0: 1.0788, 1: 0.9319}`) pada fungsi kerugian *Binary Cross-Entropy* selama proses pelatihan agar model memberikan perhatian proporsional terhadap kedua kelas target.
 
 #### 6.3.4 Optimization: Konfigurasi Training  **\[O\]**
 
