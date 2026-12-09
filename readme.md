@@ -1461,7 +1461,7 @@ Saran pengembangan lanjutan berdasarkan temuan *Error Analysis* (`FP = 74`, `FN 
 
 ### 10.1 GitHub Repository
 
-* **Link Repository:** `[Masukkan URL GitHub Repositori Anda di sini]`
+* **Link Repository:** `[(https://github.com/ArDS1401/smart-trash-cv.git)]`
 * **Link Video Pembahasan:** `[Masukkan URL Video Pembahasan Proyek Anda di sini]`
 
 **Kelengkapan Artefak Repositori:**
