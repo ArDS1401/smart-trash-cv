@@ -729,86 +729,238 @@ dengan bobot kelas $w_{y_i}$ dihitung secara proporsional terbalik terhadap dist
 3. **Dampak *Decision Threshold Tuning*:** Pergeseran ambang keputusan dari $\tau = 0.500$ ke **$\tau = 0.515$** menyeimbangkan sensitivitas prediksi antar kelas sehingga mendorong peningkatan skor akhir validasi menjadi **`Accuracy = 0.8055`** dan **`F1-Macro = 0.8041`** (`+0.0029` dari *baseline* awal).
 4. **Artefak Model Terkunci untuk Bab 7:** Model optimal beserta parameter ambang $\tau = 0.515$ telah disimpan ke dalam artefak `tuned_logreg.joblib`, `tuned_val_metrics.json`, dan `tuned_val_preds.npz` sebagai tolok ukur (*benchmark*) *Classical ML* sebelum dibandingkan dengan arsitektur *Deep Learning*.
 
-### 6.2 Model 2 — ML / Advanced Model
+### 6.2 Model Advanced (Machine Learning)
 
-#### 6.2.1 Deskripsi Model  **\[M\]**
+#### 6.2.1 Pemilihan Model Advanced & Justifikasi Karakteristik Data
 
-**Nama Model: Random Forest**
+Untuk meningkatkan kapasitas pemodelan dibandingkan Model 1 (*Baseline*), dipilih algoritma **Random Forest Classifier** sebagai Model 2 (*Advanced*). Pemilihan ini didasarkan pada kesesuaian karakteristik algoritma terhadap representasi fitur tabular hasil ekstraksi citra gabungan dataset **Kaggle Waste Classification**, **MJU-Waste**, dan **TrashNet** (resolusi standar `128x128` piksel) berdimensi **6.180 fitur** per sampel:
 
-**Teori Singkat:**
+* **Komposisi Fitur Berdimensi Tinggi:** Vektor fitur terdiri atas **Color Histogram (RGB & HSV)** (3 kanal RGB dan 3 kanal HSV, masing-masing 32 *bin* yang dinormalisasi ke proporsi untuk menangkap spektrum warna material organik vs anorganik) serta **Histogram of Oriented Gradients (HOG)** pada citra *grayscale* (`orientations=9`, `pixels_per_cell=(16, 16)`, `cells_per_block=(2, 2)`, `block_norm="L2-Hys"`) untuk menangkap kontur tepi dan bentuk geometris objek. Random Forest menangani ruang 6.180 fitur yang saling berkorelasi secara efektif melalui *random feature subsampling* (`max_features='sqrt'`) di setiap pemisahan simpul.
+* **Pemodelan Decision Boundary Non-Linear:** Kelas *Recyclable* (plastik, logam, kaca, kertas) dan *Non-Recyclable* (residu organik dan material non-daur ulang) memiliki distribusi visual yang *multi-modal*, sehingga membutuhkan partisi non-linear yang dibangun oleh agregasi banyak pohon keputusan.
+* **Ketahanan terhadap Noise Latar Belakang:** Kombinasi *Bootstrap Aggregating (Bagging)* dan *majority voting* mereduksi varians prediksi akibat perbedaan pencahayaan, sudut pengambilan gambar, dan latar belakang antarsumber dataset.
+* **Kompensasi Mild Class Imbalance:** Parameter `class_weight='balanced'` menyeimbangkan bobot kelas secara otomatis sesuai proporsi sampel tanpa mengubah distribusi asli data validasi.
+* **Invariansi terhadap Skala Fitur:** Karena pemisahan pohon berbasis ambang batas (*threshold*) tiap fitur secara independen, proses standardisasi tidak diperlukan (`USE_SCALER = False`).
 
-\[Jelaskan bagaimana algoritma ini bekerja\]
+---
 
-**Alasan Pemilihan:**
+#### 6.2.2 Teori, Keunggulan, Kelemahan, Hypothesis Space, & Inductive Bias
 
-\[Mengapa memilih model ini?\]
+* **Teori Algoritma:** Random Forest adalah metode *ensemble learning* berbasis *Bootstrap Aggregating (Bagging)* yang melatih *B* pohon keputusan (*CART*) secara independen pada sampel acak dengan pengembalian (*bootstrap samples*). Pada setiap simpul internal, pohon hanya mengevaluasi sub-himpunan acak berukuran `m = ⌊√p⌋` dari total `p = 6.180` fitur untuk mencari pemisahan terbaik berdasarkan penurunan *Gini Impurity*:
 
-**Keunggulan:**
+  ```text
+  G(t) = 1 - Σ [ p(c | t)² ],   untuk c ∈ {0, 1}
+  ```
 
-* \[Sebutkan keunggulan\]
+  Prediksi akhir kelas ditentukan melalui *majority voting* dari seluruh pohon dalam ensemble.
 
-**Kelemahan:**
+* **Keunggulan:**
+  * Jauh lebih tahan terhadap *overfitting* dibandingkan pohon keputusan tunggal berkat mekanisme *bagging* dan dekorrelasi antarpohon.
+  * Mampu menangkap interaksi kompleks dan non-linear antarfitur warna (RGB/HSV) dan tekstur tepi (HOG) tanpa memerlukan transformasi skala fitur.
+  * Stabil terhadap *outlier* dan *noise* pada latar belakang citra sampah.
 
-* \[Sebutkan kelemahan\]
+* **Kelemahan:**
+  * Durasi pelatihan meningkat signifikan seiring bertambahnya jumlah pohon dan dimensi fitur (`6.180` fitur).
+  * Ukuran file model tersimpan relatif lebih besar dibandingkan model linear karena menyimpan struktur seluruh pohon keputusan.
+  * Interpretabilitas model secara menyeluruh lebih rendah dibandingkan satu pohon keputusan tunggal (*black-box ensemble*).
 
-#### 6.2.2 Hypothesis Space & Inductive Bias  **\[M\]**
+* **Hypothesis Space (H):** Himpunan fungsi partisi *piecewise-constant* pada ruang fitur `ℝ⁶¹⁸⁰` yang dibentuk oleh agregasi (*voting*) dari *B* pohon keputusan ortogonal, di mana setiap pohon membagi ruang fitur menjadi region hiper-persegi panjang (*hyper-rectangles*) yang saling lepas.
 
-* **Model family / arsitektur:** \[misal: ensemble pohon keputusan\]
+* **Inductive Bias:**
+  * Memprioritaskan pemisahan berbasis sumbu (*axis-aligned splits*) yang memaksimalkan penurunan *Gini impurity* secara lokal (*greedy top-down partitioning*).
+  * Mengasumsikan bahwa kombinasi banyak pohon keputusan bervarians tinggi yang tidak saling berkorelasi (*decorrelated trees*) akan menurunkan varians generalisasi tanpa meningkatkan bias secara signifikan.
 
-* **Hypothesis space:** \[fungsi non-linear piecewise, interaksi fitur otomatis, dll.\]
+---
 
-* **Inductive bias / asumsi:** \[misal: data tabular dengan struktur ambang/threshold\]
+#### 6.2.3 Pelatihan Model Advanced (Parameter Awal) & Evaluasi Validation Set
 
-* **Perbandingan dengan baseline:** \[apa yang bisa dipelajari model ini yang tidak bisa baseline?\]
+Seluruh proses pelatihan dan evaluasi awal pada notebook `03_model_design_advanced_ml.ipynb` dijalankan dengan menjaga **Zero Data Leakage** (fitur dimuat langsung dari `classical_features.npz`, `USE_SCALER = False`), menggunakan *stratified split* (`random_state=42`) yang identik dengan tahap *Data Preparation* (Bab 5) dan Model *Baseline* (Bab 6.1), serta **tidak menyentuh Test Set** (`4.463` sampel pada `X_test` tetap dikunci).
 
-#### 6.2.3 Implementasi (Ringkas)  **\[M\]**
+**Distribusi Partisi Data (Train & Validation)**
 
+| Kelas | Train (n) | Train (%) | Validation (n) | Validation (%) |
+| :--- | :---: | :---: | :---: | :---: |
+| **Non-Recyclable (0)** | 9.652 | 46,35% | 2.068 | 46,35% |
+| **Recyclable (1)** | 11.173 | 53,65% | 2.394 | 53,65% |
+| **Total Sampel** | **20.825** | **100,00%** | **4.462** | **100,00%** |
+
+**Konfigurasi Parameter Awal**
+
+| Parameter | Nilai | Keterangan |
+| :--- | :---: | :--- |
+| `n_estimators` | `100` | Jumlah pohon keputusan (*CART*) dalam ensemble |
+| `class_weight` | `'balanced'` | Penyeimbangan bobot kelas secara otomatis |
+| `max_features` | `'sqrt'` | Jumlah fitur acak yang dievaluasi pada tiap *split* (*default*) |
+| `criterion` | `'gini'` | Fungsi pengukuran *impurity* simpul (*default*) |
+| `random_state` | `42` | *Seed* untuk reproduktibilitas hasil |
+| `n_jobs` | `-1` | Paralelisasi pelatihan menggunakan seluruh *core* CPU |
+
+**Hasil Evaluasi pada Validation Set**
+
+* **Accuracy:** `0.8221` (82,21%)
+* **Precision:** `0.8157`
+* **Recall:** `0.8634`
+* **F1-Score (Binary):** `0.8389`
+* **F1-Score (Macro):** `0.8201`
+* **ROC-AUC:** `0.9053`
+* **Waktu Pelatihan (Training Time):** `271,16 detik` (~4,52 menit)
+* **Waktu Inferensi (Validation Set):** `0,40 detik` (untuk 4.462 sampel)
+* **Ukuran Artefak Model:** `7,19 MB`
+
+**Classification Report (Validation Set)**
+
+| Kelas | Precision | Recall | F1-Score | Support |
+| :--- | :---: | :---: | :---: | :---: |
+| **Non-Recyclable (0)** | 0.8304 | 0.7742 | 0.8013 | 2.068 |
+| **Recyclable (1)** | 0.8157 | 0.8634 | 0.8389 | 2.394 |
+| **Accuracy** | — | — | **0.8221** | **4.462** |
+| **Macro Avg** | 0.8231 | 0.8188 | 0.8201 | 4.462 |
+| **Weighted Avg** | 0.8225 | 0.8221 | 0.8215 | 4.462 |
+
+**Confusion Matrix (Validation Set)**
+
+![Confusion Matrix Random Forest (Parameter Awal) — Validation Set](reports/figures/04_rf_initial_val_cm.png)
+
+| Aktual \ Prediksi | Prediksi: Non-Recyclable (0) | Prediksi: Recyclable (1) |
+| :--- | :---: | :---: |
+| **Aktual: Non-Recyclable (0)** | **1.601** (0,77 / 77,42%) | 467 (0,23 / 22,58%) |
+| **Aktual: Recyclable (1)** | 327 (0,14 / 13,66%) | **2.067** (0,86 / 86,34%) |
+
+Berdasarkan visualisasi *Confusion Matrix* di atas:
+* **Confusion Matrix (Jumlah):** Dari `2.068` sampel aktual *Non-Recyclable (0)*, model memprediksi benar sebanyak `1.601` (*True Negative*) dan salah mengklasifikasikan `467` sampel sebagai *Recyclable* (*False Positive*). Dari `2.394` sampel aktual *Recyclable (1)*, model memprediksi benar sebanyak `2.067` (*True Positive*) dan salah memprediksi `327` sampel sebagai *Non-Recyclable* (*False Negative*).
+* **Confusion Matrix (Ternormalisasi per Kelas Aktual):** Tingkat sensitivitas (*Recall*) pada kelas *Recyclable (1)* mencapai `0,86` (`86,34%`), lebih tinggi dibandingkan spesifisitas pada kelas *Non-Recyclable (0)* sebesar `0,77` (`77,42%`).
+
+**Perbandingan Awal: Model 1 (Baseline) vs Model 2 (Random Forest — Parameter Awal)**
+
+| Metrik (Validation Set) | Model 1 — Baseline | Model 2 — Random Forest (Awal) | Selisih (Model 2 − Model 1) |
+| :--- | :---: | :---: | :---: |
+| **Accuracy** | 0.8039 | **0.8221** | `+0.0182` |
+| **Precision** | 0.7938 | **0.8157** | `+0.0219` |
+| **Recall** | 0.8571 | **0.8634** | `+0.0063` |
+| **F1-Score (Binary)** | 0.8243 | **0.8389** | `+0.0146` |
+| **F1-Score (Macro)** | 0.8012 | **0.8201** | `+0.0189` |
+| **ROC-AUC** | 0.8799 | **0.9053** | `+0.0254` |
+| **Training Time (detik)** | 1.6463 | 271.1598 | `+269.5135` |
+
+**Artefak yang Dihasilkan (`03_model_design_advanced_ml.ipynb`)**
+
+```text
+smart-trash-cv/
+├── models/
+│   └── rf_advanced_initial.joblib          # Model Random Forest awal terkompresi (7.19 MB)
+└── reports/
+    ├── figures/
+    │   └── 04_rf_initial_val_cm.png        # Plot Confusion Matrix (jumlah & ternormalisasi)
+    └── metrics/
+        └── rf_initial_val_metrics.json     # Log metrik evaluasi, parameter, dan waktu komputasi
 ```
-# Contoh kode
-from sklearn.ensemble import RandomForestClassifier
 
-model_advanced = RandomForestClassifier(
-    n_estimators=100,
-    max_depth=10,
-    random_state=42
-)
-model_advanced.fit(X_train, y_train)
-y_pred_advanced = model_advanced.predict(X_test)
-
-```
-
-#### 6.2.4 Optimization: Hyperparameter Tuning  **\[O\]**
+#### 6.2.4 Optimization: Hyperparameter Tuning
 
 **Parameter yang digunakan:**
 
+```text
+- n_estimators: 200
+- max_depth: 60
+- min_samples_split: 5
+- min_samples_leaf: 2
+- max_features: 0.02
+- class_weight: 'balanced_subsample'
+- random_state: 42
 ```
-[Tuliskan parameter penting, contoh:]
-- n_estimators: 100
-- max_depth: 10
-- learning_rate: 0.1
-- min_samples_split: 2
 
+**Hyperparameter Tuning:**
+
+* **Metode:** `RandomizedSearchCV` (`n_iter=8` kandidat kombinasi acak dengan `random_state=42` dan `n_jobs=-1`).
+* **Search space:**
+  * `n_estimators`: `[100, 150, 200]`
+  * `max_depth`: `[25, 40, 60, None]`
+  * `min_samples_split`: `[2, 5, 10]`
+  * `min_samples_leaf`: `[1, 2, 4]`
+  * `max_features`: `['sqrt', 0.015, 0.02]`
+  * `class_weight`: `['balanced', 'balanced_subsample']`
+* **Skema validasi:** `3-Fold Stratified Cross-Validation` pada *Training Set* (`20.825` sampel) menggunakan metrik optimasi utama `f1_macro` (`refit='f1_macro'`), diikuti evaluasi pada *Validation Set* (`4.462` sampel) tanpa menyentuh *Test Set* (`4.463` sampel).
+* **Best parameters:** `{'n_estimators': 200, 'max_depth': 60, 'min_samples_split': 5, 'min_samples_leaf': 2, 'max_features': 0.02, 'class_weight': 'balanced_subsample'}` dengan rata-rata skor CV `F1-Macro = 0.8280 ± 0.0077` (total waktu pencarian `7.094,18 detik` / ~1,97 jam dan waktu *refit* `849,37 detik` / ~14,16 menit).
+* **Skor validasi sebelum vs sesudah tuning:** Seluruh metrik evaluasi pada *Validation Set* meningkat secara konsisten — `Accuracy` naik dari `0.8221` menjadi `0.8319` (`+0.0098`), `F1-Score (Binary)` naik dari `0.8389` menjadi `0.8472` (`+0.0083`), `F1-Score (Macro)` naik dari `0.8201` menjadi `0.8302` (`+0.0101`), dan `ROC-AUC` meningkat dari `0.9053` menjadi `0.9117` (`+0.0064`), disertai penurunan *False Positive* sebanyak `32` kasus (dari `467` menjadi `435`).
+
+---
+
+#### 6.2.5 Kontrol Overfitting
+
+Untuk menjaga keseimbangan antara kapasitas belajar pada ruang `6.180` fitur dan kemampuan generalisasi pada data baru, diterapkan empat mekanisme pembatasan kompleksitas pada model Random Forest hasil *tuning*:
+
+1. **Pembatasan Kedalaman Pohon (`max_depth=60`):** Membatasi pertumbuhan maksimum setiap pohon keputusan agar tidak melakukan pemisahan hingga kedalaman tak terbatas (`None`), sehingga mengurangi risiko pohon menghafal *noise* latar belakang pada *training set*.
+2. **Batasan Ukuran Simpul dan Daun (`min_samples_split=5`, `min_samples_leaf=2`):** Mewajibkan minimal `5` sampel untuk memecah simpul internal dan minimal `2` sampel pada setiap *leaf node*, sehingga mencegah terbentuknya daun ekstrem berisi satu sampel tunggal (*over-partitioning*).
+3. **Subsampling Fitur Acak (`max_features=0.02`):** Pada setiap pemisahan simpul, pohon hanya mengevaluasi `2%` dari `6.180` fitur (`123` fitur kandidat secara acak). Nilai ini mempertahankan dekorrelasi antarpohon sekaligus memberi ruang pencarian fitur warna dan gradien yang lebih informatif dibandingkan `'sqrt'` (`78` fitur).
+4. **Ensemble Bagging & Subsample Class Weighting (`n_estimators=200`, `class_weight='balanced_subsample'`):** Mengagregasi `200` pohon keputusan yang dilatih pada sampel *bootstrap* berbeda dengan perhitungan bobot kelas yang disesuaikan ulang di setiap *bootstrap sample*, sehingga menstabilkan varians prediksi antar-*fold* (`CV F1-Macro = 0.8280 ± 0.0077`).
+
+---
+
+#### 6.2.6 Hasil Model
+
+Evaluasi pada bagian ini difokuskan pada **Validation Set** (`4.462` sampel), sedangkan evaluasi akhir menggunakan **Test Set** (`4.463` sampel) dijelaskan terpisah pada **Bab 7**.
+
+**Ringkasan Performa Train vs Validation Set (Model Tuned)**
+
+| Metrik | Training Set (n = 20.825) | Validation Set (n = 4.462) |
+| :--- | :---: | :---: |
+| **Accuracy** | 0.9992 | **0.8319** |
+| **Precision** | 0.9998 | **0.8270** |
+| **Recall** | 0.9987 | **0.8684** |
+| **F1-Score (Binary)** | 0.9992 | **0.8472** |
+| **F1-Score (Macro)** | 0.9992 | **0.8302** |
+| **ROC-AUC** | 1.0000 | **0.9117** |
+
+* **Waktu Pelatihan (*Refit Time*):** `849,37 detik` (~14,16 menit)
+* **Ukuran Artefak Model:** `12,12 MB` (`models/rf_advanced_tuned.joblib`)
+
+**Classification Report (Validation Set — Sesudah Tuning)**
+
+| Kelas | Precision | Recall | F1-Score | Support |
+| :--- | :---: | :---: | :---: | :---: |
+| **Non-Recyclable (0)** | 0.8383 | 0.7897 | 0.8132 | 2.068 |
+| **Recyclable (1)** | 0.8270 | 0.8684 | 0.8472 | 2.394 |
+| **Accuracy** | — | — | **0.8319** | **4.462** |
+| **Macro Avg** | 0.8326 | 0.8290 | 0.8302 | 4.462 |
+| **Weighted Avg** | 0.8322 | 0.8319 | 0.8315 | 4.462 |
+
+**Perbandingan Performa Sebelum vs Sesudah Tuning (Validation Set)**
+
+| Metrik (Validation Set) | Sebelum Tuning | Sesudah Tuning | Selisih (Delta) |
+| :--- | :---: | :---: | :---: |
+| **Accuracy** | 0.8221 | **0.8319** | `+0.0098` |
+| **Precision** | 0.8157 | **0.8270** | `+0.0113` |
+| **Recall** | 0.8634 | **0.8684** | `+0.0050` |
+| **F1-Score (Binary)** | 0.8389 | **0.8472** | `+0.0083` |
+| **F1-Score (Macro)** | 0.8201 | **0.8302** | `+0.0101` |
+| **ROC-AUC** | 0.9053 | **0.9117** | `+0.0064` |
+| **False Positive (FP)** | 467 | **435** | `-32` |
+| **Training Time (detik)** | 271.16 | 849.37 | `+578.21` |
+
+**Perbandingan Confusion Matrix (Validation Set)**
+
+![Perbandingan Confusion Matrix Random Forest Sebelum vs Sesudah Tuning — Validation Set](reports/figures/05_rf_tuned_vs_initial_cm.png)
+
+| Komponen Confusion Matrix | Sebelum Tuning | Sesudah Tuning | Perubahan |
+| :--- | :---: | :---: | :---: |
+| **True Negative (TN)** — *Non-Recyclable* benar | 1.601 (77,42%) | **1.633** (78,97%) | `+32` |
+| **False Positive (FP)** — *Non-Recyclable* diprediksi *Recyclable* | 467 (22,58%) | **435** (21,03%) | `-32` |
+| **False Negative (FN)** — *Recyclable* diprediksi *Non-Recyclable* | 327 (13,66%) | **315** (13,16%) | `-12` |
+| **True Positive (TP)** — *Recyclable* benar | 2.067 (86,34%) | **2.079** (86,84%) | `+12` |
+
+**Artefak yang Dihasilkan (`04_tuning_advanced_ml.ipynb`)**
+
+```text
+smart-trash-cv/
+├── models/
+│   └── rf_advanced_tuned.joblib                  # Model Random Forest hasil tuning (12.12 MB)
+└── reports/
+    ├── figures/
+    │   └── 05_rf_tuned_vs_initial_cm.png         # Plot perbandingan Confusion Matrix sebelum vs sesudah tuning
+    └── metrics/
+        ├── rf_tuned_val_metrics.json             # Log parameter terbaik & metrik evaluasi train/validation
+        ├── rf_cv_results.csv                     # Hasil lengkap 3-Fold CV untuk seluruh 8 kandidat
+        └── rf_before_after_table.md              # Tabel ringkasan perbandingan sebelum vs sesudah tuning
 ```
-
-**Hyperparameter Tuning (WAJIB minimal 1 metode sederhana):**
-
-* Metode: \[Grid Search / Random Search / Bayesian Optimization\]
-
-* Search space: \[rentang parameter yang dicoba\]
-
-* Skema validasi: \[k-fold CV / validation set\]
-
-* Best parameters: \[...\]
-
-* Skor validasi sebelum vs sesudah tuning: \[...\]
-
-#### 6.2.5 Kontrol Overfitting  **\[O\]**
-
-\[Jelaskan regularisasi/pembatasan kompleksitas yang dipakai, misal: max_depth, min_samples_leaf, early stopping pada boosting\]
-
-#### 6.2.6 Hasil Model  **\[O → P\]**
-
-**\[Tuliskan hasil pada validation set; evaluasi akhir dijelaskan di Bab 7\]**
 
 ### 6.3 Model 3 — Deep Learning Model (WAJIB)
 
@@ -872,99 +1024,152 @@ Kapasitas model mencakup keseluruhan fungsi pemetaan non-linear dari ruang input
 * **Normalisasi / Rescaling Piksel Khusus MobileNetV2:** Menggunakan layer `Rescaling(scale=1.0/127.5, offset=-1.0)` untuk mengonversi distribusi intensitas piksel dari `[0.0, 255.0]` menjadi rentang simetris `[-1.0, 1.0]` sesuai standar *pre-training* MobileNetV2.
 * **Penyeimbangan Bobot Kelas (`class_weight`):** Menerapkan pembobotan kelas (`{0: 1.0788, 1: 0.9319}`) pada fungsi kerugian *Binary Cross-Entropy* selama proses pelatihan agar model memberikan perhatian proporsional terhadap kedua kelas target.
 
-#### 6.3.4 Optimization: Konfigurasi Training  **\[O\]**
+#### 6.3.4 Optimization: Konfigurasi Training
 
 **Training Configuration:**
 
-```
-- Optimizer: Adam / SGD / RMSprop
-- Learning rate: [nilai]
-- Loss function: [categorical_crossentropy / mse / binary_crossentropy / etc.]
-- Metrics: [accuracy / mae / etc.]
-- Batch size: [nilai]
-- Epochs: [nilai]
-- Validation split: [nilai] atau menggunakan validation set terpisah
-- Callbacks: [EarlyStopping, ModelCheckpoint, ReduceLROnPlateau, etc.]
-- Regularisasi: [Dropout / L2 / BatchNorm / augmentasi]
-
+```text
+- Optimizer: Adam
+- Learning rate: 1e-4 (0.0001) pada tahap Partial Fine-Tuning (dibandingkan 1e-3 / 0.001 pada tahap Feature Extraction awal)
+- Loss function: binary_crossentropy (BinaryCrossentropy)
+- Metrics: ['accuracy', AUC(name='auc')] (dievaluasi pula dengan Precision, Recall, F1-Binary, dan F1-Macro pada Validation Set)
+- Batch size: 32
+- Epochs: 5 (tahap seleksi konfigurasi eksperimen) & 15 (pelatihan model final)
+- Validation split: Menggunakan validation set terpisah hasil stratified split (Train: 20.825 sampel / 70%, Validation: 4.462 sampel / 15%, Test: 4.463 sampel / 15% dikunci)
+- Callbacks: ModelCheckpoint (monitor='val_loss', save_best_only=True), ReduceLROnPlateau (monitor='val_loss', factor=0.5, patience=2), EarlyStopping (monitor='val_loss', patience=5, restore_best_weights=True)
+- Regularisasi: Dropout (0.4 & 0.3), L2 weight decay (1e-4) pada lapisan Dense, serta Data Augmentation on-the-fly pada Training Set (RandomFlip, RandomRotation, RandomZoom, RandomTranslation, RandomContrast)
 ```
 
 **Eksperimen optimasi (minimal 2 konfigurasi dibandingkan):**
 
-| Eksperimen | Learning Rate | Batch Size | Regularisasi | Val Loss | Val Metric | 
-| ----- | ----- | ----- | ----- | ----- | ----- | 
-| Exp-1 | \[ \] | \[ \] | \[ \] | \[ \] | \[ \] | 
-| Exp-2 | \[ \] | \[ \] | \[ \] | \[ \] | \[ \] | 
+| Eksperimen | Learning Rate | Batch Size | Regularisasi | Val Loss | Val Metric |
+| :--- | :---: | :---: | :--- | :---: | :--- |
+| **Exp-1A (MobileNetV2 — Feature Extraction)** | `0.0010` | `32` | `Dropout(0.3/0.2)`, `L2=0.0`, `Unfreeze=0` + Augmentasi | `0.1244` | `Acc: 0.9574` \| `F1-Macro: 0.9572` \| `AUC: 0.9895` |
+| **Exp-1B (MobileNetV2 — Partial Fine-Tuning)** | `0.0001` | `32` | `Dropout(0.4/0.3)`, `L2=1e-4`, `Unfreeze=30` + Augmentasi | **`0.1215`** | **`Acc: 0.9592` \| `F1-Macro: 0.9589` \| `AUC: 0.9900`** |
+| **Exp-2A (EfficientNetB0 — Feature Extraction)** | `0.0010` | `32` | `Dropout(0.3/0.2)`, `L2=0.0`, `Unfreeze=0` + Augmentasi | `0.1138` | `Acc: 0.9583` \| `F1-Macro: 0.9580` \| `AUC: 0.9913` |
+| **Exp-2B (EfficientNetB0 — Partial Fine-Tuning)** | `0.0001` | `32` | `Dropout(0.4/0.3)`, `L2=1e-4`, `Unfreeze=30` + Augmentasi | **`0.1068`** | **`Acc: 0.9632` \| `F1-Macro: 0.9630` \| `AUC: 0.9925`** |
 
-#### 6.3.5 Implementasi (Ringkas)  **\[M + O\]**
+---
 
-**Framework:** TensorFlow/Keras / PyTorch
+#### 6.3.5 Implementasi (Ringkas)
 
-```
-# Contoh kode TensorFlow/Keras
+**Framework:** TensorFlow / Keras
+
+```python
 import tensorflow as tf
 from tensorflow import keras
+from tensorflow.keras import layers, regularizers
 
-model_dl = keras.Sequential([
-    keras.layers.Dense(128, activation='relu', input_shape=(input_dim,)),
-    keras.layers.Dropout(0.3),
-    keras.layers.Dense(64, activation='relu'),
-    keras.layers.Dropout(0.3),
-    keras.layers.Dense(num_classes, activation='softmax')
-])
+def build_transfer_model(base_model_fn, preprocess_fn, unfreeze_layers=30, dropout_1=0.4, dropout_2=0.3, l2_reg=1e-4, lr=1e-4):
+    inputs = keras.Input(shape=(224, 224, 3))
+    x = preprocess_fn(inputs)
 
-model_dl.compile(
-    optimizer='adam',
-    loss='categorical_crossentropy',
-    metrics=['accuracy']
-)
+    base_model = base_model_fn(weights="imagenet", include_top=False, input_tensor=x)
+    base_model.trainable = True
+    for layer in base_model.layers[:-unfreeze_layers]:
+        layer.trainable = False
+
+    x = layers.GlobalAveragePooling2D()(base_model.output)
+    x = layers.Dropout(dropout_1)(x)
+    x = layers.Dense(128, activation="relu", kernel_regularizer=regularizers.l2(l2_reg))(x)
+    x = layers.Dropout(dropout_2)(x)
+    outputs = layers.Dense(1, activation="sigmoid")(x)
+
+    model = keras.Model(inputs, outputs)
+    model.compile(
+        optimizer=keras.optimizers.Adam(learning_rate=lr),
+        loss="binary_crossentropy",
+        metrics=["accuracy", keras.metrics.AUC(name="auc")]
+    )
+    return model
+
+callbacks = [
+    keras.callbacks.ModelCheckpoint("best_model.keras", monitor="val_loss", save_best_only=True),
+    keras.callbacks.ReduceLROnPlateau(monitor="val_loss", factor=0.5, patience=2, min_lr=1e-6),
+    keras.callbacks.EarlyStopping(monitor="val_loss", patience=5, restore_best_weights=True)
+]
 
 history = model_dl.fit(
-    X_train, y_train,
-    validation_split=0.2,
-    epochs=50,
-    batch_size=32,
-    callbacks=[early_stopping]
+    train_ds,               # 20.825 sampel dengan augmentasi on-the-fly (batch_size=32)
+    validation_data=val_ds, # 4.462 sampel tanpa augmentasi
+    epochs=15,
+    callbacks=callbacks
 )
-
 ```
 
-#### 6.3.6 Training Process & Diagnosis Optimasi  **\[O\]**
+---
+
+#### 6.3.6 Training Process & Diagnosis Optimasi
 
 **Training Time:**
 
-\[Sebutkan waktu training total, misal: 15 menit\]
+* **Model 3 — MobileNetV2 (15 Epoch Final):** `953,69 detik` (~`15,89 menit`)
+* **Model 4 — EfficientNetB0 (15 Epoch Final):** `1.198,43 detik` (~`19,97 menit`)
 
 **Computational Resource:**
 
-\[CPU / GPU, platform: Local / Google Colab / Kaggle\]
+* GPU `NVIDIA Tesla T4` (presisi `float32`, `seed = 42`) pada platform **Google Colab**.
 
 **Training History Visualization:**
 
-\[Insert plot loss dan accuracy/metric per epoch\]
+Visualisasi riwayat pelatihan per epoch untuk kedua model mencakup:
+1. **Training & Validation Loss per epoch**
+2. **Training & Validation Accuracy & ROC-AUC per epoch**
 
-**Contoh visualisasi yang WAJIB:**
+![Kurva Pelatihan Model 3 — MobileNetV2](reports/figures/07_mnet_training_curves.png)
 
-1. **Training & Validation Loss** per epoch
-
-2. **Training & Validation Accuracy/Metric** per epoch
+![Kurva Pelatihan Model 4 — EfficientNetB0](reports/figures/08_effnet_training_curves.png)
 
 **Analisis Training:**
 
-* Apakah model mengalami overfitting? \[Ya/Tidak, jelaskan\]
+* **Apakah model mengalami overfitting?** **Tidak.** Pada *best epoch*, selisih akurasi antara *training* dan *validation* (`Train Acc - Val Acc`) berada di bawah `0,01`, yaitu `-0,0036` pada MobileNetV2 (`0,9552` vs `0,9588`) dan `-0,0033` pada EfficientNetB0 (`0,9666` vs `0,9700`). Meskipun *training loss* terus menurun hingga `~0,0645` pada epoch-epoch akhir, *validation loss* tetap stabil di kisaran `0,124–0,127` tanpa lonjakan divergen berkat kombinasi augmentasi data, `Dropout(0.4 / 0.3)`, `L2(1e-4)`, dan `ModelCheckpoint`.
+* **Apakah model sudah converge?** **Ya.** Kedua arsitektur mencapai titik konvergensi optimal sebelum pertengahan pelatihan—**MobileNetV2** mencapai performa validasi terbaik pada **Epoch 6** (`Val Loss = 0,1380`, `Val Acc = 0,9588`, `Val ROC-AUC = 0,9903`) dan **EfficientNetB0** pada **Epoch 7** (`Val Loss = 0,1179`, `Val Acc = 0,9700`, `Val ROC-AUC = 0,9929`), dengan perubahan *validation loss* pada 3 epoch terakhir yang sudah melandai (`Δ Val Loss = 0,0050` pada MobileNetV2 dan `0,0028` pada EfficientNetB0).
+* **Apakah perlu lebih banyak epoch?** **Tidak.** Jadwal `15` epoch sudah mencukupi karena bobot generalisasi terbaik dicapai pada **Epoch 6** (MobileNetV2) dan **Epoch 7** (EfficientNetB0), sementara penambahan epoch setelahnya hanya memperkecil *training loss* tanpa memberikan peningkatan signifikan pada *validation loss*.
+* **Apakah learning rate sesuai (loss stabil/osilasi/lambat)?** **Ya, sangat sesuai.** *Initial learning rate* `1e-4` pada skema *partial fine-tuning* (`30` layer teratas *unfrozen*) menghasilkan penurunan *loss* yang stabil dan halus tanpa osilasi ekstrem yang dapat merusak representasi bobot *pretrained* ImageNet. Saat kurva `val_loss` mulai melandai, `ReduceLROnPlateau` menurunkan *learning rate* secara bertahap (`1,00e-4` → `3,12e-6` pada MobileNetV2 dan `1,00e-4` → `1,25e-5` pada EfficientNetB0) untuk memperhalus konvergensi akhir.
 
-* Apakah model sudah converge? \[Ya/Tidak, jelaskan\]
-
-* Apakah perlu lebih banyak epoch? \[Ya/Tidak, jelaskan\]
-
-* Apakah learning rate sesuai (loss stabil/osilasi/lambat)? \[Jelaskan\]
+---
 
 #### 6.3.7 Model Summary
 
-```
-[Paste model.summary() output atau rangkuman arsitektur]
+```text
+==========================================================================================
+RINGKASAN ARSITEKTUR MODEL DEEP LEARNING (TRANSFER LEARNING - PARTIAL FINE-TUNING)
+==========================================================================================
+Input Shape            : (None, 224, 224, 3)
 
+[Model 3: MobileNetV2]
+- Backbone             : MobileNetV2 (weights='imagenet', include_top=False, top-30 unfrozen)
+- Pooling & Head       : GlobalAveragePooling2D (1280) -> Dropout(0.4)
+                         -> Dense(128, relu, L2=1e-4) -> Dropout(0.3) -> Dense(1, sigmoid)
+- Total params         : 2,427,201
+- Trainable params     : 1,677,377
+- Non-trainable params : 749,824
+- Ukuran File (.keras) : 22.66 MB (models/mobilenetv2_optimized_best.keras)
+
+[Model 4: EfficientNetB0]
+- Backbone             : EfficientNetB0 (weights='imagenet', include_top=False, top-30 unfrozen)
+- Pooling & Head       : GlobalAveragePooling2D (1280) -> Dropout(0.4)
+                         -> Dense(128, relu, L2=1e-4) -> Dropout(0.3) -> Dense(1, sigmoid)
+- Total params         : 4,218,788
+- Trainable params     : 1,650,017
+- Non-trainable params : 2,568,771
+- Ukuran File (.keras) : 29.53 MB (models/efficientnetb0_optimized_best.keras)
+==========================================================================================
 ```
+
+**Ringkasan Performa Final pada Validation Set (vs Patokan Model 2 — Random Forest Tuned):**
+
+| Model | Accuracy | Precision | Recall | F1-Binary | F1-Macro | ROC-AUC | TN | FP | FN | TP |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Model 2 — Random Forest (Tuned)** *(Patokan)* | 0.8319 | 0.8270 | 0.8684 | 0.8472 | 0.8302 | 0.9117 | 1.633 | 435 | 315 | 2.079 |
+| **Model 3 — MobileNetV2 (Final)** | 0.9588 | 0.9566 | 0.9670 | 0.9618 | 0.9585 | 0.9908 | 1.963 | 105 | 79 | 2.315 |
+| **Model 4 — EfficientNetB0 (Final)** | **0.9700** | **0.9708** | **0.9733** | **0.9720** | **0.9698** | **0.9940** | **1.998** | **70** | **64** | **2.330** |
+
+![Confusion Matrix Model 3 vs Model 4 — Validation Set](reports/figures/09_dl_val_confusion_matrices.png)
+
+![Kurva ROC Model 3 vs Model 4 vs Patokan RF Tuned — Validation Set](reports/figures/10_dl_val_roc_curves.png)
+
+![Contoh Prediksi Benar & Error Analysis EfficientNetB0 — Validation Set](reports/figures/11_dl_sample_predictions.png)
 
 ## 7. EVALUATION  **\[P\]**
 
