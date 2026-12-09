@@ -1,0 +1,66 @@
+{
+  "model": "RandomForestClassifier (tuned)",
+  "best_params": {
+    "n_estimators": 200,
+    "min_samples_split": 5,
+    "min_samples_leaf": 2,
+    "max_features": 0.02,
+    "max_depth": 60,
+    "class_weight": "balanced_subsample"
+  },
+  "cv_best_score_f1_macro": 0.8280361568063751,
+  "search_time_sec": 7094.178826093674,
+  "refit_time_sec": 849.37233710289,
+  "model_size_mb": 12.117353439331055,
+  "train_metrics": {
+    "accuracy": 0.9991836734693877,
+    "precision": 0.999820788530466,
+    "recall": 0.9986574778483845,
+    "f1_binary": 0.9992387946088748,
+    "f1_macro": 0.9991793703851435,
+    "roc_auc": 0.9999987388934064,
+    "tn": 9650,
+    "fp": 2,
+    "fn": 15,
+    "tp": 11158
+  },
+  "val_metrics": {
+    "accuracy": 0.8319139399372478,
+    "precision": 0.8269689737470167,
+    "recall": 0.868421052631579,
+    "f1_binary": 0.8471882640586798,
+    "f1_macro": 0.8302176380054356,
+    "roc_auc": 0.9117310927221343,
+    "tn": 1633,
+    "fp": 435,
+    "fn": 315,
+    "tp": 2079
+  },
+  "classification_report_val": {
+    "Non-Recyclable": {
+      "precision": 0.8382956878850103,
+      "recall": 0.789651837524178,
+      "f1-score": 0.8132470119521913,
+      "support": 2068.0
+    },
+    "Recyclable": {
+      "precision": 0.8269689737470167,
+      "recall": 0.868421052631579,
+      "f1-score": 0.8471882640586798,
+      "support": 2394.0
+    },
+    "accuracy": 0.8319139399372478,
+    "macro avg": {
+      "precision": 0.8326323308160135,
+      "recall": 0.8290364450778784,
+      "f1-score": 0.8302176380054356,
+      "support": 4462.0
+    },
+    "weighted avg": {
+      "precision": 0.8322185579777139,
+      "recall": 0.8319139399372478,
+      "f1-score": 0.8314575358300339,
+      "support": 4462.0
+    }
+  }
+}

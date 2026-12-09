@@ -1,0 +1,19 @@
+{
+  "Accuracy": 0.822052891080233,
+  "Precision": 0.8157063930544594,
+  "Recall": 0.8634085213032582,
+  "F1-Score (Binary)": 0.8388798701298701,
+  "F1-Score (Macro)": 0.8200905857155857,
+  "ROC-AUC": 0.9052723281446686,
+  "training_time_sec": 271.1598081588745,
+  "inference_time_sec": 0.40237951278686523,
+  "model_size_mb": 7.186335563659668,
+  "params": {
+    "n_estimators": 100,
+    "class_weight": "balanced",
+    "random_state": 42,
+    "n_jobs": -1
+  },
+  "n_train": 20825,
+  "n_val": 4462
+}

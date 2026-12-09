@@ -1,0 +1,37 @@
+{
+  "metrics": {
+    "val_loss": 0.11801768472119961,
+    "val_accuracy": 0.9587628865979382,
+    "precision": 0.9566115702479339,
+    "recall": 0.9670008354218881,
+    "f1_binary": 0.9617781470710428,
+    "val_f1_macro": 0.9585046453116771,
+    "val_auc": 0.9908160148921628,
+    "tn": 1963,
+    "fp": 105,
+    "fn": 79,
+    "tp": 2315
+  },
+  "info": {
+    "gpu": "Tesla T4",
+    "mixed_precision": "float32",
+    "config": {
+      "label": "B (Partial Fine-Tuning + Reg)",
+      "lr": 0.0001,
+      "drop1": 0.4,
+      "drop2": 0.3,
+      "l2": 0.0001,
+      "n_unfreeze": 30,
+      "epochs": 5
+    },
+    "epochs_run": 15,
+    "best_epoch": 6,
+    "train_time_sec": 953.69,
+    "train_time_min": 15.89,
+    "total_params": 2427201,
+    "trainable_params": 1677377,
+    "non_trainable_params": 749824,
+    "model_file": "/content/drive/MyDrive/ColabProject/smart-trash-cv/models/mobilenetv2_optimized_best.keras",
+    "model_size_mb": 22.66
+  }
+}

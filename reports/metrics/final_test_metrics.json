@@ -1,0 +1,104 @@
+{
+  "meta": {
+    "seed": 42,
+    "threshold": 0.5,
+    "n_test_samples": 4463,
+    "img_size": [
+      224,
+      224
+    ],
+    "batch_size": 32,
+    "best_cnn_by_f1_macro": "Model 4: EfficientNetB0 (Optimized)",
+    "note": "Evaluasi satu kali pada Test Set; tanpa re-fit scaler/perubahan hyperparameter/threshold."
+  },
+  "models": {
+    "Model 1: Logistic Regression (Tuned)": {
+      "classification": {
+        "Accuracy": 0.7927403092090523,
+        "Precision": 0.7750748502994012,
+        "Recall": 0.8647181628392484,
+        "F1-Binary": 0.8174462206433787,
+        "F1-Macro": 0.7888734083263538,
+        "ROC-AUC": 0.8595589215120153
+      },
+      "confusion_matrix": {
+        "TN": 1467,
+        "FP": 601,
+        "FN": 324,
+        "TP": 2071
+      },
+      "efficiency": {
+        "training_time_sec": 1.65,
+        "inference_time_total_sec": 0.005149807999941913,
+        "latency_ms_per_image": 0.001153889312108876,
+        "model_size_mb": 0.0015859603881835938
+      }
+    },
+    "Model 2: Random Forest (Tuned)": {
+      "classification": {
+        "Accuracy": 0.8395697961012771,
+        "Precision": 0.833267169511711,
+        "Recall": 0.8764091858037578,
+        "F1-Binary": 0.8542938542938543,
+        "F1-Macro": 0.8379146240561993,
+        "ROC-AUC": 0.9199026421098113
+      },
+      "confusion_matrix": {
+        "TN": 1648,
+        "FP": 420,
+        "FN": 296,
+        "TP": 2099
+      },
+      "efficiency": {
+        "training_time_sec": 849.37,
+        "inference_time_total_sec": 0.42376283499993406,
+        "latency_ms_per_image": 0.09495022070354785,
+        "model_size_mb": 12.117353439331055
+      }
+    },
+    "Model 3: MobileNetV2 (Optimized)": {
+      "classification": {
+        "Accuracy": 0.9598924490253193,
+        "Precision": 0.9548440065681445,
+        "Recall": 0.9711899791231733,
+        "F1-Binary": 0.9629476298902918,
+        "F1-Macro": 0.9596178930892241,
+        "ROC-AUC": 0.991573353577529
+      },
+      "confusion_matrix": {
+        "TN": 1958,
+        "FP": 110,
+        "FN": 69,
+        "TP": 2326
+      },
+      "efficiency": {
+        "training_time_sec": 953.69,
+        "inference_time_total_sec": 189.99108909699999,
+        "latency_ms_per_image": 42.57026419381582,
+        "model_size_mb": 22.660853385925293
+      }
+    },
+    "Model 4: EfficientNetB0 (Optimized)": {
+      "classification": {
+        "Accuracy": 0.967286578534618,
+        "Precision": 0.9691280767626199,
+        "Recall": 0.969937369519833,
+        "F1-Binary": 0.9695325542570952,
+        "F1-Macro": 0.9671078349418035,
+        "ROC-AUC": 0.9939987199315142
+      },
+      "confusion_matrix": {
+        "TN": 1994,
+        "FP": 74,
+        "FN": 72,
+        "TP": 2323
+      },
+      "efficiency": {
+        "training_time_sec": 1198.43,
+        "inference_time_total_sec": 381.92272579099995,
+        "latency_ms_per_image": 85.57533627403092,
+        "model_size_mb": 29.53409481048584
+      }
+    }
+  }
+}
