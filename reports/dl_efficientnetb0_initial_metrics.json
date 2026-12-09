@@ -1,0 +1,18 @@
+{
+  "model_name": "EfficientNetB0 Transfer Learning (Initial Sanity Check - 5 Epochs)",
+  "input_shape": [
+    224,
+    224,
+    3
+  ],
+  "total_params": 4218788,
+  "epochs_trained": 5,
+  "learning_rate": 0.001,
+  "train_time_sec": 360.28,
+  "final_train_loss": 0.1405,
+  "final_val_loss": 0.1142,
+  "val_accuracy": 0.9615,
+  "val_precision": 0.9606,
+  "val_recall": 0.9678,
+  "val_roc_auc": 0.9902
+}

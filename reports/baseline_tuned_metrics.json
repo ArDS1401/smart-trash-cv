@@ -1,0 +1,20 @@
+{
+  "model_name": "Logistic Regression Tuned (C=10.0, l2, th=0.59)",
+  "n_features": 96,
+  "best_params": {
+    "solver": "lbfgs",
+    "penalty": "l2",
+    "class_weight": "balanced",
+    "C": 10.0,
+    "train_time_sec": 0.8163
+  },
+  "optimal_threshold": 0.59,
+  "train_time_sec": 0.8163,
+  "val_accuracy": 0.8065889735544599,
+  "val_precision_macro": 0.8061033458227705,
+  "val_recall_macro": 0.807674610446167,
+  "val_f1_macro": 0.8062112257610288,
+  "val_f1_non_recyclable": 0.7976553341148886,
+  "val_f1_recyclable": 0.8147671174071689,
+  "val_roc_auc": 0.8799392097264438
+}

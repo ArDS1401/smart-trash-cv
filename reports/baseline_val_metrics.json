@@ -1,0 +1,13 @@
+{
+  "model_name": "Logistic Regression (Baseline - 96 RGB Hist)",
+  "n_features": 96,
+  "train_time_sec": 1.6463,
+  "n_iter": 74,
+  "val_accuracy": 0.8038995965934559,
+  "val_precision_macro": 0.805802398782369,
+  "val_recall_macro": 0.7997029566178502,
+  "val_f1_macro": 0.80123107673267,
+  "val_f1_non_recyclable": 0.7782002534854245,
+  "val_f1_recyclable": 0.8242618999799156,
+  "val_roc_auc": 0.879903457870983
+}
