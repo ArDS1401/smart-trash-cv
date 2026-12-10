@@ -1466,13 +1466,14 @@ Saran pengembangan lanjutan berdasarkan temuan *Error Analysis* (`FP = 74`, `FN 
 
 ```text
 smart-trash-cv/
-├── data/                                        # [L] Metadata split & folder data lokal (diabaikan di .gitignore)
-├── notebooks/
-│   ├── 01_learning_problem_eda.ipynb            # [L] Rumusan masalah, SDG 12.5, & eksplorasi data awal
-│   ├── 02_data_preparation.ipynb                # [L] Pembersihan, standardisasi RGB, fitur HOG, & split 70:15:15
-│   ├── 03_model_design_baseline_ml.ipynb        # [M] Desain & evaluasi Baseline (LogReg) & Advanced ML (RF)
-│   ├── 04_tuning_advanced_ml.ipynb              # [O] Hyperparameter tuning model Machine Learning klasik
-│   ├── 04_deep_learning_design.ipynb            # [M] Desain arsitektur Transfer Learning (MobileNetV2 & EfficientNetB0)
-│   ├── 05_deep_learning_optimization.ipynb      # [O] Fine-tuning, regularisasi, & eksperimen optimasi CNN
-│   └── 06_final_evaluation.ipynb                # [P] Evaluasi akhir satu kali pada Test Set & error analysis
-├── models/                                      # Artefak model terlatih (.joblib & .keras;gu
+├── app.py
+├── requirements.txt
+├── readme.md
+├── docs/
+│   └── Laporan_Proyek_ML_LMOP.md
+├── models/                  # Model .keras/.joblib dan scaler
+├── notebooks/               # EDA, persiapan data, desain, tuning, evaluasi
+└── reports/
+    ├── figures/             # Grafik evaluasi
+    └── metrics/             # Metrik validation dan test
+```
