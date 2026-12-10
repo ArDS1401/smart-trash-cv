@@ -6,7 +6,7 @@ Penerapan Computer Vision dalam Klasifikasi Biner Citra Sampah Recyclable vs Non
 **Anggota Kelompok:**
 
 | No | Nama Mahasiswa | NIM |
-|:--:|---|---|
+| :---: | --- | --- |
 | 1 | Arie Dwi Sulistyo | 244311005 |
 | 2 | Jimli Dwi Assiddiqi | 244311015 |
 
@@ -15,19 +15,19 @@ Penerapan Computer Vision dalam Klasifikasi Biner Citra Sampah Recyclable vs Non
 **Dosen Pengampu:** Gus Nanang Syaifuddiin, S.Kom., M.Kom.  
 **Tahun Akademik:** 2026/2027  Semester 5  
 **Link GitHub Repository:** [https://github.com/ArDS1401/smart-trash-cv](https://github.com/ArDS1401/smart-trash-cv)  
-**Link Video Pembahasan:** [Link Video GDrive](https://drive.google.com/file/d/1WkkftiFI1ETho1aeGTEkqY9VnfzamUzS/view?usp=sharing)
+**Link Video Pembahasan:** [Link Video Pembahasan GDrive](https://drive.google.com/file/d/1WkkftiFI1ETho1aeGTEkqY9VnfzamUzS/view?usp=sharing)  
 **SDG yang Dipilih:** [SDG 12 – Konsumsi dan Produksi yang Bertanggung Jawab (*Responsible Consumption and Production*)](https://sdgs.un.org/goals/goal12)  
 **Target SDG yang Relevan:** [Target 12.5 – *By 2030, substantially reduce waste generation through prevention, reduction, recycling and reuse* (Pada tahun 2030, secara substansial mengurangi produksi limbah melalui pencegahan, pengurangan, daur ulang, dan penggunaan kembali)](https://sdgs.un.org/2030agenda)
 ## 0. KERANGKA ML LIFECYCLE (L-M-O-P)
 
 Laporan ini disusun mengikuti **ML Lifecycle** yang terdiri dari empat tahap berulang (iteratif):
 
-| Tahap | Singkatan | Inti Pertanyaan | Bagian Laporan | 
-| ----- | ----- | ----- | ----- | 
-| **Learning Problem** | **L** | Apa target, objective, dan datanya? | Bab 2, 3, 4, 5 | 
-| **Model Design** | **M** | Model family/arsitektur apa, hypothesis space, dan inductive bias/asumsi apa? | Bab 6 (6.x.1 – 6.x.3) | 
-| **Optimization** | **O** | Bagaimana model dilatih: loss, optimizer, tuning, regularisasi, konvergensi? | Bab 6 (6.x.4 – 6.x.6) | 
-| **Predict & Evaluate** | **P** | Seberapa baik prediksi model berdasarkan metrik evaluasi? | Bab 7 | 
+| Tahap | Singkatan | Inti Pertanyaan | Bagian Laporan |
+| --- | --- | --- | --- |
+| **Learning Problem** | **L** | Apa target, objective, dan datanya? | Bab 2, 3, 4, 5 |
+| **Model Design** | **M** | Model family/arsitektur apa, hypothesis space, dan inductive bias/asumsi apa? | Bab 6 (6.x.1 – 6.x.3) |
+| **Optimization** | **O** | Bagaimana model dilatih: loss, optimizer, tuning, regularisasi, konvergensi? | Bab 6 (6.x.4 – 6.x.6) |
+| **Predict & Evaluate** | **P** | Seberapa baik prediksi model berdasarkan metrik evaluasi? | Bab 7 |
 
 ```
    L (Learning Problem) ──► M (Model Design) ──► O (Optimization) ──► P (Predict & Evaluate)
@@ -104,14 +104,14 @@ Proyek **"Penerapan Computer Vision dalam Klasifikasi Biner Citra Sampah Recycla
 
 Ide proyek **berasal dari mahasiswa** dan harus selaras dengan **salah satu** dari 17 Sustainable Development Goals (daftar dan contoh inspirasi ada di Lampiran A).
 
-| Komponen | Pertanyaan Panduan | Jawaban Anda | 
-| ----- | ----- | ----- | 
-| **SDG yang dipilih** | Goal nomor berapa dan apa namanya? | [SDG 12 – Konsumsi dan Produksi yang Bertanggung Jawab (*Ensure sustainable consumption and production patterns*)](https://sdgs.un.org/goals/goal12) | 
-| **Target SDG** | Target (misal 3.4, 13.1) mana yang paling relevan? | **Target 12.5**: *"By 2030, substantially reduce waste generation through prevention, reduction, recycling and reuse"* (Pada tahun 2030, secara substansial mengurangi produksi limbah melalui pencegahan, pengurangan, daur ulang, dan penggunaan kembali), khususnya mendukung [Indikator 12.5.1 (*National recycling rate, tons of material recycled*)](https://know-sdgs.jrc.ec.europa.eu/sdg/12). | 
-| **Masalah nyata** | Masalah konkret apa yang diangkat? Siapa yang terdampak? | Proses pemilahan sampah di tingkat rumah tangga dan Bank Sampah masih lambat dan kurang akurat sehingga material bernilai daur ulang (*recyclable*) sering tercampur dengan sampah organik/residu (*non-recyclable*). Pihak yang terdampak adalah petugas dan nasabah Bank Sampah, pengelola TPS3R, serta masyarakat di sekitar TPA akibat tingginya volume residu yang gagal didaur ulang. | 
-| **Peran ML** | Mengapa ML/DL cocok? Apa keputusan atau proses yang dibantu? | Karakteristik visual objek sampah (tekstur permukaan, pantulan cahaya, bentuk tepi, dan warna) sangat beragam sehingga tidak dapat diselesaikan dengan aturan pemrograman statis (*rule-based*). Model *Computer Vision* berbasis ML/DL mampu mempelajari pola representasi visual dari ribuan citra untuk mengotomatisasi keputusan klasifikasi biner (*Recyclable* vs *Non-Recyclable*) pada proses sortir awal di Bank Sampah. | 
-| **Indikator kontribusi** | Bagaimana hasil model berkontribusi pada target SDG (langsung/tidak langsung)? | **Kontribusi langsung:** Mempercepat proses identifikasi dan mengurangi kontaminasi silang antara sampah organik/residu dan sampah daur ulang di Bank Sampah. **Kontribusi tidak langsung:** Meningkatkan persentase tonase material yang layak didaur ulang sesuai [Indikator SDG 12.5.1](https://know-sdgs.jrc.ec.europa.eu/sdg/12) serta menekan volume timbulan sampah yang dibuang ke TPA. | 
-| **Pertimbangan etika** | Risiko bias, privasi, atau dampak salah prediksi? | **1. Risiko Bias (*Domain Shift*):** Dataset publik umumnya memiliki latar belakang yang bersih dan pencahayaan terkontrol, sehingga model berisiko mengalami penurunan akurasi pada sampah yang kotor, penyok, atau bertumpuk di kondisi nyata. **2. Privasi:** Kamera pemilah sampah berpotensi menangkap label resi/alamat paket, dokumen pribadi, atau bagian tubuh warga, sehingga sistem harus membatasi tangkapan citra pada area objek sampah dan tidak menyimpan informasi identitas pribadi. **3. Dampak Salah Prediksi:** *False Positive* (sampah *non-recyclable* diprediksi *recyclable*) mengontaminasi wadah daur ulang, sedangkan *False Negative* (sampah *recyclable* diprediksi *non-recyclable*) menyebabkan hilangnya material bernilai ekonomis ke jalur residu. | 
+| Komponen | Pertanyaan Panduan | Jawaban Anda |
+| --- | --- | --- |
+| **SDG yang dipilih** | Goal nomor berapa dan apa namanya? | [SDG 12 – Konsumsi dan Produksi yang Bertanggung Jawab (*Ensure sustainable consumption and production patterns*)](https://sdgs.un.org/goals/goal12) |
+| **Target SDG** | Target (misal 3.4, 13.1) mana yang paling relevan? | **Target 12.5**: *"By 2030, substantially reduce waste generation through prevention, reduction, recycling and reuse"* (Pada tahun 2030, secara substansial mengurangi produksi limbah melalui pencegahan, pengurangan, daur ulang, dan penggunaan kembali), khususnya mendukung [Indikator 12.5.1 (*National recycling rate, tons of material recycled*)](https://know-sdgs.jrc.ec.europa.eu/sdg/12). |
+| **Masalah nyata** | Masalah konkret apa yang diangkat? Siapa yang terdampak? | Proses pemilahan sampah di tingkat rumah tangga dan Bank Sampah masih lambat dan kurang akurat sehingga material bernilai daur ulang (*recyclable*) sering tercampur dengan sampah organik/residu (*non-recyclable*). Pihak yang terdampak adalah petugas dan nasabah Bank Sampah, pengelola TPS3R, serta masyarakat di sekitar TPA akibat tingginya volume residu yang gagal didaur ulang. |
+| **Peran ML** | Mengapa ML/DL cocok? Apa keputusan atau proses yang dibantu? | Karakteristik visual objek sampah (tekstur permukaan, pantulan cahaya, bentuk tepi, dan warna) sangat beragam sehingga tidak dapat diselesaikan dengan aturan pemrograman statis (*rule-based*). Model *Computer Vision* berbasis ML/DL mampu mempelajari pola representasi visual dari ribuan citra untuk mengotomatisasi keputusan klasifikasi biner (*Recyclable* vs *Non-Recyclable*) pada proses sortir awal di Bank Sampah. |
+| **Indikator kontribusi** | Bagaimana hasil model berkontribusi pada target SDG (langsung/tidak langsung)? | **Kontribusi langsung:** Mempercepat proses identifikasi dan mengurangi kontaminasi silang antara sampah organik/residu dan sampah daur ulang di Bank Sampah. **Kontribusi tidak langsung:** Meningkatkan persentase tonase material yang layak didaur ulang sesuai [Indikator SDG 12.5.1](https://know-sdgs.jrc.ec.europa.eu/sdg/12) serta menekan volume timbulan sampah yang dibuang ke TPA. |
+| **Pertimbangan etika** | Risiko bias, privasi, atau dampak salah prediksi? | **1. Risiko Bias (*Domain Shift*):** Dataset publik umumnya memiliki latar belakang yang bersih dan pencahayaan terkontrol, sehingga model berisiko mengalami penurunan akurasi pada sampah yang kotor, penyok, atau bertumpuk di kondisi nyata. **2. Privasi:** Kamera pemilah sampah berpotensi menangkap label resi/alamat paket, dokumen pribadi, atau bagian tubuh warga, sehingga sistem harus membatasi tangkapan citra pada area objek sampah dan tidak menyimpan informasi identitas pribadi. **3. Dampak Salah Prediksi:** *False Positive* (sampah *non-recyclable* diprediksi *recyclable*) mengontaminasi wadah daur ulang, sedangkan *False Negative* (sampah *recyclable* diprediksi *non-recyclable*) menyebabkan hilangnya material bernilai ekonomis ke jalur residu. |
 
 **Sumber ide:** Pengamatan terhadap permasalahan pemilahan sampah di lingkungan sekitar dan operasional Bank Sampah lokal, di mana pencampuran sampah organik/residu dengan sampah daur ulang masih tinggi sehingga menurunkan efisiensi daur ulang (rata-rata tingkat penerimaan pilahan yang benar baru sekitar 30%).
 
@@ -152,7 +152,7 @@ Tuliskan 2–4 pernyataan masalah yang jelas dan spesifik.
 Rumuskan masalah dalam kerangka *Learning Problem*:
 
 | Komponen | Pertanyaan Panduan | Jawaban Anda |
-|----------|--------------------|--------------|
+| --- | --- | --- |
 | **Target** | Apa yang diprediksi? Jenis tugas (klasifikasi biner/multikelas, regresi, forecasting, clustering, dll.)? | **Klasifikasi Biner Citra (*Binary Image Classification*)**: Memprediksi label kelas biner (`0` atau `1`) dari input citra berwarna RGB (ukuran Tinggi × Lebar × 3 channel warna), di mana label **`1` = Recyclable** (sampah dapat didaur ulang) dan label **`0` = Non-Recyclable** (sampah organik atau residu yang tidak dapat didaur ulang). |
 | **Objective** | Apa yang dioptimalkan/diminimalkan secara matematis (misal: cross-entropy, MSE)? Metrik keberhasilan utama? | **Fungsi Objektif Matematis:** Meminimalkan nilai kesalahan prediksi menggunakan **Binary Cross-Entropy Loss (Log-Loss)** dengan rumus rata-rata `-(y * log(p) + (1 - y) * log(1 - p))` pada model *Logistic Regression* dan *Deep Learning* (CNN), serta meminimalkan nilai **Gini Impurity** pada percabangan pohon *Random Forest*. **Metrik Keberhasilan Utama:** **F1-Score**, **Precision**, dan **Recall** (untuk menjaga keseimbangan antara pencegahan kontaminasi wadah daur ulang dan penyelamatan material bernilai jual), dilengkapi **Accuracy** dan **ROC-AUC**. |
 | **Data** | Sumber, ukuran, jenis, dan asumsi tentang data (i.i.d.? distribusi train vs test?) | **Jenis Data:** Citra digital berwarna (RGB format `.jpg`/`.png`). **Sumber & Ukuran:** (1) [Waste Classification Data – Sashaank Sekar (Kaggle)](https://www.kaggle.com/datasets/techsash/waste-classification-data/) / [Kurasi Mendeley Data](https://data.mendeley.com/datasets/n3gtgm9jxj/2) berukuran **~427 MB** dengan **25.077 citra** (22.564 *train* dan 2.513 *test*; terdiri dari 13.966 *Organic/Non-Recyclable* dan 11.111 *Recyclable*, atau 24.705 citra RGB bersih setelah pembersihan 372 citra mode palet); (2) [MJU-Waste (GitHub)](https://github.com/realwecan/mju-waste) berisi **2.475 pasang citra** RGB-D sampah (1.485 *train*, 248 *val*, 742 *test*); serta (3) [TrashNet Dataset (Hugging Face)](https://huggingface.co/datasets/garythung/trashnet/viewer/default/train) / [GitHub TrashNet](https://github.com/garythung/trashnet) berisi **2.527 citra** dalam 6 kelas (*glass, paper, cardboard, plastic, metal, trash*). **Asumsi Data:** Sampel citra diasumsikan *independent and identically distributed* (i.i.d.) dengan proporsi kelas pada *training*, *validation*, dan *test set* dijaga tetap seimbang (~55,7% *Non-Recyclable* : ~44,3% *Recyclable*) melalui pembagian terstratifikasi (*stratified splitting*). |
@@ -348,7 +348,7 @@ Dataset diperoleh dari repositori publik **GitHub** pada proyek *MJU-Waste* oleh
 **Distribusi Sampel Citra RGB Mentah Berdasarkan Sumber Dataset:**
 
 | Sumber Dataset | Jumlah Citra Mentah | Persentase | Citra Bersih (Pasca-Deduplikasi) |
-|:---|:---:|:---:|:---:|
+| :--- | :---: | :---: | :---: |
 | **Waste Classification (Kaggle)** | 25.077 | 83,37% | 24.751 |
 | **TrashNet (GitHub)** | 2.527 | 8,40% | 2.524 |
 | **MJU-Waste (Google Drive)** | 2.475 | 8,23% | 2.475 |
@@ -361,7 +361,7 @@ Dataset diperoleh dari repositori publik **GitHub** pada proyek *MJU-Waste* oleh
 ### 4.2 Deskripsi Fitur
 
 | Nama Fitur | Tipe Data | Deskripsi | Contoh Nilai |
-|------------|-----------|-----------|--------------|
+| --- | --- | --- | --- |
 | `image` | Image (3D Array) | Citra digital sampah dalam ruang warna RGB 3-channel | Array `(H, W, 3)` dengan intensitas `0–255` |
 | `filename` | String | Nama berkas citra `.jpg` yang telah tervalidasi | `"O_12568.jpg"`, `"cardboard12.jpg"` |
 | `filepath` | String | Lokasi path berkas citra pada direktori penyimpanan sistem | `"/content/data/converted_rgb/..."` |
@@ -629,7 +629,7 @@ Oleh karena itu, penyeimbangan data dilakukan tanpa menduplikasi atau menghapus 
 
 **Teori Singkat:**
 
-*Logistic Regression* adalah algoritma klasifikasi biner probabilistik yang menghitung kombinasi linear dari vektor fitur input $z = \mathbf{w}^\top \mathbf{x} + b$, kemudian memetakannya ke dalam rentang probabilitas $[0, 1]$ menggunakan fungsi aktivasi *sigmoid*:
+* Logistic Regression* adalah algoritma klasifikasi biner probabilistik yang menghitung kombinasi linear dari vektor fitur input $z = \mathbf{w}^\top \mathbf{x} + b$, kemudian memetakannya ke dalam rentang probabilitas $[0, 1]$ menggunakan fungsi aktivasi *sigmoid*:
 
 $$P(y = 1 \mid \mathbf{x}) = \sigma(z) = \frac{1}{1 + e^{-(\mathbf{w}^\top \mathbf{x} + b)}}$$
 
@@ -1020,10 +1020,10 @@ Kedua model memakai bentuk *classification head* dan input yang sama agar perban
 
 | Eksperimen | Learning Rate | Batch Size | Regularisasi | Val Loss | Val Metric |
 | :--- | :---: | :---: | :--- | :---: | :--- |
-| **Exp-1A (MobileNetV2 — Feature Extraction)** | `0.0010` | `32` | `Dropout(0.3/0.2)`, `L2=0.0`, `Unfreeze=0` + Augmentasi | `0.1244` | `Acc: 0.9574` \| `F1-Macro: 0.9572` \| `AUC: 0.9895` |
-| **Exp-1B (MobileNetV2 — Partial Fine-Tuning)** | `0.0001` | `32` | `Dropout(0.4/0.3)`, `L2=1e-4`, `Unfreeze=30` + Augmentasi | **`0.1215`** | **`Acc: 0.9592` \| `F1-Macro: 0.9589` \| `AUC: 0.9900`** |
-| **Exp-2A (EfficientNetB0 — Feature Extraction)** | `0.0010` | `32` | `Dropout(0.3/0.2)`, `L2=0.0`, `Unfreeze=0` + Augmentasi | `0.1138` | `Acc: 0.9583` \| `F1-Macro: 0.9580` \| `AUC: 0.9913` |
-| **Exp-2B (EfficientNetB0 — Partial Fine-Tuning)** | `0.0001` | `32` | `Dropout(0.4/0.3)`, `L2=1e-4`, `Unfreeze=30` + Augmentasi | **`0.1068`** | **`Acc: 0.9632` \| `F1-Macro: 0.9630` \| `AUC: 0.9925`** |
+| **Exp-1A (MobileNetV2 — Feature Extraction)** | `0.0010` | `32` | `Dropout(0.3/0.2)`, `L2=0.0`, `Unfreeze=0` + Augmentasi | `0.1244` | `Acc: 0.9574` \ |
+| **Exp-1B (MobileNetV2 — Partial Fine-Tuning)** | `0.0001` | `32` | `Dropout(0.4/0.3)`, `L2=1e-4`, `Unfreeze=30` + Augmentasi | **`0.1215`** | `Acc: 0.9592` \ |
+| **Exp-2A (EfficientNetB0 — Feature Extraction)** | `0.0010` | `32` | `Dropout(0.3/0.2)`, `L2=0.0`, `Unfreeze=0` + Augmentasi | `0.1138` | `Acc: 0.9583` \ |
+| **Exp-2B (EfficientNetB0 — Partial Fine-Tuning)** | `0.0001` | `32` | `Dropout(0.4/0.3)`, `L2=1e-4`, `Unfreeze=30` + Augmentasi | **`0.1068`** | `Acc: 0.9632` \ |
 
 ---
 
