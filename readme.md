@@ -13,7 +13,7 @@
 | Repository | [ArDS1401/smart-trash-cv](https://github.com/ArDS1401/smart-trash-cv) |
 | Laporan Lengkap | [Laporan Proyek ML (L-M-O-P)](docs/Laporan_Proyek_ML_LMOP.md) |
 | Model di Hugging Face | [mrards14/smart-cv-trash](https://huggingface.co/mrards14/smart-cv-trash) |
-| Video Pembahasan | Belum tersedia |
+| Video Pembahasan | [Link Video GDrive](https://drive.google.com/file/d/1WkkftiFI1ETho1aeGTEkqY9VnfzamUzS/view?usp=sharing) |
 
 ## Deskripsi
 

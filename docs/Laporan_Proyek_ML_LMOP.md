@@ -15,7 +15,7 @@ Penerapan Computer Vision dalam Klasifikasi Biner Citra Sampah Recyclable vs Non
 **Dosen Pengampu:** Gus Nanang Syaifuddiin, S.Kom., M.Kom.  
 **Tahun Akademik:** 2026/2027  Semester 5  
 **Link GitHub Repository:** [https://github.com/ArDS1401/smart-trash-cv](https://github.com/ArDS1401/smart-trash-cv)  
-**Link Video Pembahasan:** Belum tersedia  
+**Link Video Pembahasan:** [Link Video GDrive](https://drive.google.com/file/d/1WkkftiFI1ETho1aeGTEkqY9VnfzamUzS/view?usp=sharing)
 **SDG yang Dipilih:** [SDG 12 – Konsumsi dan Produksi yang Bertanggung Jawab (*Responsible Consumption and Production*)](https://sdgs.un.org/goals/goal12)  
 **Target SDG yang Relevan:** [Target 12.5 – *By 2030, substantially reduce waste generation through prevention, reduction, recycling and reuse* (Pada tahun 2030, secara substansial mengurangi produksi limbah melalui pencegahan, pengurangan, daur ulang, dan penggunaan kembali)](https://sdgs.un.org/2030agenda)
 ## 0. KERANGKA ML LIFECYCLE (L-M-O-P)
@@ -1452,7 +1452,7 @@ Saran pengembangan lanjutan berdasarkan temuan *Error Analysis* (`FP = 74`, `FN 
 ### 10.1 GitHub Repository
 
 * **Link Repository:** [ArDS1401/smart-trash-cv](https://github.com/ArDS1401/smart-trash-cv)
-* **Link Video Pembahasan:** Belum tersedia
+* **Link Video Pembahasan:** [Link Video GDrive](https://drive.google.com/file/d/1WkkftiFI1ETho1aeGTEkqY9VnfzamUzS/view?usp=sharing)
 
 **Kelengkapan Artefak Repositori:**
 
