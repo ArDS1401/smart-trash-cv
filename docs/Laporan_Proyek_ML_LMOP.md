@@ -523,10 +523,10 @@ Pada tahap ini dilakukan pembentukan label target biner serta ekstraksi fitur nu
    - Matriks fitur klasik mentah berukuran `(20825, 6180)` distandardisasi menggunakan `StandardScaler()` ($\mu = 0, \sigma = 1$) agar seluruh fitur histogram warna dan gradien HOG memiliki skala seragam sebelum dilatih pada algoritma berbasis optimasi gradien (*Logistic Regression*).
    - Proses `fit_transform()` dijalankan **hanya pada `X_train_raw`**, sedangkan `X_val_raw` `(4462, 6180)` dan `X_test_raw` `(4463, 6180)` hanya dikenai `transform()`. Seluruh matriks hasil transformasi disimpan ke `classical_features.npz` dan objek *scaler* disimpan ke `standard_scaler.joblib`.
 
-2. **Transformasi & Augmentasi Data Image (`tf.data` Pipeline):**
+2. **Transformasi & Augmentasi Data Image:**
    - **Color Space Conversion & Resizing:** Sebanyak 372 citra non-RGB dikonversi menjadi RGB 3-channel pada tahap pembersihan, kemudian seluruh citra diubah ukurannya menjadi `(224, 224, 3)` dengan konfigurasi `BATCH_SIZE = 32` dan `prefetch(tf.data.AUTOTUNE)`.
-   - **Normalization:** Intensitas piksel `[0, 255]` dinormalisasi ke rentang **`[-1.00, 1.00]`** menggunakan `tf.keras.applications.mobilenet_v2.preprocess_input` agar sesuai dengan distribusi pralatih arsitektur *MobileNetV2*.
-   - **Data Augmentation (*Training Only*):** Diterapkan secara *on-the-fly* hanya pada `train_ds` (`seed=42`) menggunakan lapisan `RandomFlip("horizontal_and_vertical")`, `RandomRotation(0.2)`, `RandomZoom(0.15)`, dan `RandomContrast(0.15)` untuk memperkaya variasi orientasi serta pencahayaan objek sampah, sementara `val_ds` dan `test_ds` dibiarkan tanpa augmentasi.
+   - **Preprocessing khusus backbone:** Piksel MobileNetV2 ditransformasikan ke rentang `[-1, 1]`; piksel EfficientNetB0 tetap pada rentang `[0, 255]` karena model memiliki lapisan rescaling internal.
+   - **Data Augmentation (*Training Only*):** Diterapkan secara *on-the-fly* pada training set melalui lapisan model: `RandomFlip("horizontal")`, `RandomRotation(0.15)`, `RandomZoom(0.15)`, `RandomTranslation(0.1, 0.1)`, dan `RandomContrast(0.15)`. Saat validation, test, atau prediksi, lapisan augmentasi tidak mengubah citra.
 
 ---
 
@@ -948,11 +948,11 @@ smart-trash-cv/
         └── rf_before_after_table.md              # Tabel ringkasan perbandingan sebelum vs sesudah tuning
 ```
 
-### 6.3 Model 3 — Deep Learning Model (WAJIB)
+### 6.3 Model 3 dan 4 — Deep Learning (CNN Transfer Learning)
 
 #### 6.3.1 Deskripsi Model **\[M\]**
 
-**Nama Model:** MobileNetV2 (`MobileNetV2_TrashClassifier` — Transfer Learning CNN)
+**Model yang dibandingkan:** **Model 3 — MobileNetV2** dan **Model 4 — EfficientNetB0**, keduanya menggunakan CNN dengan pendekatan *transfer learning* dari bobot pralatih ImageNet.
 
 (Centang) Jenis Deep Learning:
 
@@ -965,49 +965,39 @@ smart-trash-cv/
 - [ ] Neural Collaborative Filtering - untuk recommender
 
 **Alasan Pemilihan:**
-Arsitektur **MobileNetV2** dengan pendekatan *Transfer Learning* dipilih karena karakteristik dataset berupa citra visual sampah beresolusi tinggi (20.825 citra latih dan 4.462 citra validasi) untuk klasifikasi biner. MobileNetV2 memanfaatkan blok *Inverted Residual* dan operasi *Depthwise Separable Convolution* yang membuat jumlah parameternya sangat ringan (~2,43 juta parameter), sehingga efisien secara komputasi, cepat dilatih pada GPU, serta ideal untuk skenario *deployment* pada perangkat *edge* maupun aplikasi *mobile* klasifikasi sampah. Selain itu, penggunaan bobot *pre-trained* dari dataset **ImageNet** memungkinkan model mengekstraksi fitur visual tingkat rendah hingga tingkat tinggi secara optimal sejak awal pelatihan tanpa harus mempelajari representasi dasar dari nol.
+Kedua arsitektur dipilih untuk membandingkan dua backbone CNN pralatih pada tugas klasifikasi citra sampah. **MobileNetV2** menggunakan *inverted residual blocks* dan *depthwise separable convolution*, sehingga relatif ringan dan sesuai untuk skenario perangkat *edge*. **EfficientNetB0** menggunakan blok MBConv dan *compound scaling* yang menyeimbangkan kedalaman, lebar, serta resolusi jaringan untuk memperoleh representasi visual yang kuat. Bobot pralatih ImageNet membantu kedua model mengenali pola visual dasar tanpa harus mempelajarinya dari awal. Keduanya menerima input citra RGB berukuran `224 × 224` dan disesuaikan untuk memprediksi dua kelas.
 
 ---
 
 #### 6.3.2 Arsitektur Model, Hypothesis Space & Inductive Bias **\[M\]**
 
 **Inductive bias arsitektur:**
-* **Locality & Spatial Translation Equivariance (CNN):** Operasi konvolusi 2D mengasumsikan bahwa ciri visual suatu objek sampah ditentukan oleh pola keterkaitan piksel lokal yang saling berdekatan, serta objek sampah tetap dapat dikenali secara konsisten meskipun posisi atau orientasinya bergeser di dalam bingkai citra.
-* **Hierarchical Feature Composition:** Representasi visual yang kompleks (seperti bentuk botol plastik penyok, lipatan kardus, atau tekstur sisa makanan) dibangun secara hierarkis dari komposisi fitur sederhana pada layer-layer awal (seperti tepi, sudut, gradien warna, dan tekstur permukaan) menuju fitur semantik abstrak pada layer yang lebih dalam.
+* **Locality & Spatial Translation Equivariance (CNN):** Pada kedua model, konvolusi 2D mempelajari pola piksel lokal seperti tepi, tekstur, dan kontur. Pola tersebut dapat dikenali pada posisi berbeda di dalam gambar.
+* **Hierarchical Feature Composition:** Kedua backbone menyusun fitur secara bertahap, dari tepi dan tekstur sederhana menuju representasi objek yang lebih kompleks.
+* **MobileNetV2:** *Inverted residual* dan *depthwise separable convolution* membatasi biaya komputasi sambil tetap menangkap pola visual lokal.
+* **EfficientNetB0:** Blok MBConv, *squeeze-and-excitation*, dan *compound scaling* memberikan kapasitas representasi yang seimbang. Ini membantu model mempelajari kombinasi fitur visual yang lebih kompleks, dengan konsekuensi ukuran dan komputasi yang lebih besar dibandingkan MobileNetV2.
 
 **Hypothesis space:**
-Kapasitas model mencakup keseluruhan fungsi pemetaan non-linear dari ruang input citra RGB berdimensi $224 \times 224 \times 3$ ke ruang probabilitas biner $[0, 1]$. Arsitektur ini menggabungkan *backbone* `MobileNetV2` (alpha = `1.00`, tanpa *top layer*, bobot *ImageNet* dibekukan/`trainable=False`) dengan *custom classification head* yang terdiri atas *Global Average Pooling*, *Batch Normalization*, dua layer *Dropout* (rate `0.3` dan `0.2`), serta dua layer *Fully Connected* (`Dense` 128 unit ReLU dan `Dense` 1 unit Sigmoid). Pada tahap pelatihan awal (*initial training / sanity check*), hanya bobot pada *classification head* yang diperbarui, sementara parameter ekstraktor fitur pada *backbone* dipertahankan.
+Ruang hipotesis kedua model mencakup fungsi non-linear yang memetakan citra RGB `224 × 224 × 3` menjadi probabilitas kelas Recyclable. Masing-masing menggunakan backbone pralatih ImageNet tanpa *top layer*, lalu *classification head* yang sama: `GlobalAveragePooling2D`, `BatchNormalization`, `Dropout`, `Dense(128, ReLU)` dengan regularisasi L2, `Dropout`, dan keluaran `Dense(1, sigmoid)`. Dalam Eksperimen A, backbone dibekukan dan hanya *head* dilatih. Dalam Eksperimen B, 30 layer teratas backbone dibuka untuk *fine-tuning*, sementara layer `BatchNormalization` pada backbone tetap dibekukan.
 
-**Deskripsi Layer:**
+| Model | Backbone dan ciri utama | Total parameter | Parameter trainable | Ukuran artefak |
+| :--- | :--- | ---: | ---: | ---: |
+| **Model 3 — MobileNetV2** | Inverted residual, *depthwise separable convolution* | 2.427.201 | 1.677.377 | 22,66 MB |
+| **Model 4 — EfficientNetB0** | MBConv, *squeeze-and-excitation*, *compound scaling* | 4.218.788 | 1.650.017 | 29,53 MB |
 
-| No. | Nama Layer (`Type`) | Konfigurasi Utama | Output Shape | Jumlah Parameter |
-| :--- | :--- | :--- | :--- | :--- |
-| 1 | `input_image` (`InputLayer`) | Input citra RGB | `(None, 224, 224, 3)` | `0` |
-| 2 | `gpu_data_augmentation` (`Sequential`) | RandomFlip, Rotation (`0.2`), Zoom (`0.15`), Contrast (`0.15`) | `(None, 224, 224, 3)` | `0` |
-| 3 | `mobilenet_rescaling` (`Rescaling`) | `scale=1.0/127.5`, `offset=-1.0` (rentang `[-1.0, 1.0]`) | `(None, 224, 224, 3)` | `0` |
-| 4 | `mobilenetv2_1.00_224` (`Functional`) | Pre-trained ImageNet (`include_top=False`, `trainable=False`) | `(None, 7, 7, 1280)` | `2,257,984` |
-| 5 | `global_avg_pool` (`GlobalAveragePooling2D`) | Agregasi spasial fitur peta konvolusi | `(None, 1280)` | `0` |
-| 6 | `head_batch_norm` (`BatchNormalization`) | Normalisasi aktivasi fitur sebelum *dense layer* | `(None, 1280)` | `5,120` |
-| 7 | `head_dropout_1` (`Dropout`) | `rate = 0.3` (regularisasi *overfitting*) | `(None, 1280)` | `0` |
-| 8 | `head_dense_128` (`Dense`) | `units = 128`, `activation = 'relu'` | `(None, 128)` | `163,968` |
-| 9 | `head_dropout_2` (`Dropout`) | `rate = 0.2` (regularisasi lanjutan) | `(None, 128)` | `0` |
-| 10 | `output_probability` (`Dense`) | `units = 1`, `activation = 'sigmoid'` | `(None, 1)` | `129` |
-
-* **Total parameters:** `2,427,201` (9,26 MB)
-* **Trainable parameters:** `166,657` (651,00 KB)
-* **Non-trainable parameters:** `2,260,544` (8,62 MB)
+Kedua model memakai bentuk *classification head* dan input yang sama agar perbandingan lebih terfokus pada backbone. EfficientNetB0 memiliki jumlah parameter total dan ukuran artefak lebih besar, sedangkan jumlah parameter trainable pada konfigurasi finalnya sedikit lebih rendah.
 
 ---
 
 #### 6.3.3 Input & Preprocessing Khusus **\[M\]**
 
-**Input shape:** `(224, 224, 3)` — citra berwarna (RGB 3 kanal) dengan tinggi 224 piksel dan lebar 224 piksel, diproses dalam ukuran *mini-batch* 32 citra `(32, 224, 224, 3)`.
+**Input shape:** `(224, 224, 3)` — citra berwarna (RGB 3 kanal) dengan tinggi dan lebar 224 piksel, diproses dalam *mini-batch* 32 citra.
 
 **Preprocessing khusus untuk DL:**
 * **Decoding & Penyeragaman Dimensi Citra:** Setiap berkas citra dibaca dan di-*decode* secara eksplisit ke dalam 3 kanal warna RGB (`tf.io.decode_image(..., channels=3)`), kemudian diubah ukurannya (*resizing*) menjadi `224 × 224` piksel dengan tipe tensor `float32` pada rentang nilai awal `[0.00, 255.00]`.
 * **Optimasi Pipeline Data (`tf.data`):** Dataset latih diacak menggunakan `shuffle(buffer_size=10000)`, dikelompokkan per 32 sampel (`batch(32)`), serta dimuat secara asinkron menggunakan `prefetch(tf.data.AUTOTUNE)` untuk meminimalkan latensi I/O antara CPU dan GPU.
-* **Augmentasi Data Paralel pada GPU (`gpu_data_augmentation`):** Diterapkan secara *on-the-fly* di dalam arsitektur model saat fase pelatihan untuk memperkaya variasi visual dan mencegah *overfitting*, meliputi `RandomFlip("horizontal_and_vertical")`, `RandomRotation(0.2)`, `RandomZoom(0.15)`, dan `RandomContrast(0.15)`.
-* **Normalisasi / Rescaling Piksel Khusus MobileNetV2:** Menggunakan layer `Rescaling(scale=1.0/127.5, offset=-1.0)` untuk mengonversi distribusi intensitas piksel dari `[0.0, 255.0]` menjadi rentang simetris `[-1.0, 1.0]` sesuai standar *pre-training* MobileNetV2.
+* **Augmentasi Data:** Pada training set, model menerapkan *random horizontal flip*, rotasi (`0,15`), zoom (`0,15`), translasi (`0,1`), dan perubahan kontras (`0,15`) secara *on-the-fly*. Lapisan augmentasi tidak mengubah validation dan test set saat evaluasi atau prediksi.
+* **Preprocessing sesuai backbone:** Input **MobileNetV2** ditransformasikan ke rentang `[-1, 1]` menggunakan `mobilenet_v2.preprocess_input`. Input **EfficientNetB0** dipertahankan pada rentang `[0, 255]` karena arsitektur Keras-nya memiliki lapisan rescaling internal. Augmentasi dilakukan sebelum preprocessing khusus backbone.
 * **Penyeimbangan Bobot Kelas (`class_weight`):** Menerapkan pembobotan kelas (`{0: 1.0788, 1: 0.9319}`) pada fungsi kerugian *Binary Cross-Entropy* selama proses pelatihan agar model memberikan perhatian proporsional terhadap kedua kelas target.
 
 #### 6.3.4 Optimization: Konfigurasi Training
@@ -1016,14 +1006,14 @@ Kapasitas model mencakup keseluruhan fungsi pemetaan non-linear dari ruang input
 
 ```text
 - Optimizer: Adam
-- Learning rate: 1e-4 (0.0001) pada tahap Partial Fine-Tuning (dibandingkan 1e-3 / 0.001 pada tahap Feature Extraction awal)
+- Learning rate: Eksperimen A `1e-3`; Eksperimen B `1e-4`
 - Loss function: binary_crossentropy (BinaryCrossentropy)
 - Metrics: ['accuracy', AUC(name='auc')] (dievaluasi pula dengan Precision, Recall, F1-Binary, dan F1-Macro pada Validation Set)
 - Batch size: 32
-- Epochs: 5 (tahap seleksi konfigurasi eksperimen) & 15 (pelatihan model final)
+- Epochs: 5 untuk setiap skenario eksperimen; maksimal 15 pada pelatihan final
 - Validation split: Menggunakan validation set terpisah hasil stratified split (Train: 20.825 sampel / 70%, Validation: 4.462 sampel / 15%, Test: 4.463 sampel / 15% dikunci)
-- Callbacks: ModelCheckpoint (monitor='val_loss', save_best_only=True), ReduceLROnPlateau (monitor='val_loss', factor=0.5, patience=2), EarlyStopping (monitor='val_loss', patience=5, restore_best_weights=True)
-- Regularisasi: Dropout (0.4 & 0.3), L2 weight decay (1e-4) pada lapisan Dense, serta Data Augmentation on-the-fly pada Training Set (RandomFlip, RandomRotation, RandomZoom, RandomTranslation, RandomContrast)
+- Callbacks: `ModelCheckpoint` dan `ReduceLROnPlateau`; `EarlyStopping` memantau `val_loss` setelah epoch ke-10 dan memulihkan bobot terbaik
+- Regularisasi: Eksperimen A memakai `Dropout(0.3/0.2)` dan L2 `0`; Eksperimen B memakai `Dropout(0.4/0.3)` dan L2 `1e-4`, disertai augmentasi pada training set
 ```
 
 **Eksperimen optimasi (minimal 2 konfigurasi dibandingkan):**
@@ -1043,45 +1033,59 @@ Kapasitas model mencakup keseluruhan fungsi pemetaan non-linear dari ruang input
 
 ```python
 import tensorflow as tf
-from tensorflow import keras
 from tensorflow.keras import layers, regularizers
 
-def build_transfer_model(base_model_fn, preprocess_fn, unfreeze_layers=30, dropout_1=0.4, dropout_2=0.3, l2_reg=1e-4, lr=1e-4):
-    inputs = keras.Input(shape=(224, 224, 3))
-    x = preprocess_fn(inputs)
+def build_model(architecture, unfreeze_layers=30):
+    inputs = tf.keras.Input(shape=(224, 224, 3))
+    x = layers.RandomFlip("horizontal")(inputs)
+    x = layers.RandomRotation(0.15)(x)
+    x = layers.RandomZoom(0.15)(x)
+    x = layers.RandomTranslation(0.1, 0.1)(x)
+    x = layers.RandomContrast(0.15)(x)
+    x = layers.ReLU(max_value=255.0)(x)
 
-    base_model = base_model_fn(weights="imagenet", include_top=False, input_tensor=x)
-    base_model.trainable = True
-    for layer in base_model.layers[:-unfreeze_layers]:
+    if architecture == "MobileNetV2":
+        x = layers.Rescaling(1.0 / 127.5, offset=-1.0)(x)
+        backbone = tf.keras.applications.MobileNetV2(
+            weights="imagenet", include_top=False, input_shape=(224, 224, 3)
+        )
+    elif architecture == "EfficientNetB0":
+        backbone = tf.keras.applications.EfficientNetB0(
+            weights="imagenet", include_top=False, input_shape=(224, 224, 3)
+        )
+    else:
+        raise ValueError(f"Arsitektur tidak dikenal: {architecture}")
+
+    backbone.trainable = True
+    for layer in backbone.layers[:-unfreeze_layers]:
         layer.trainable = False
+    for layer in backbone.layers[-unfreeze_layers:]:
+        layer.trainable = not isinstance(layer, layers.BatchNormalization)
 
-    x = layers.GlobalAveragePooling2D()(base_model.output)
-    x = layers.Dropout(dropout_1)(x)
-    x = layers.Dense(128, activation="relu", kernel_regularizer=regularizers.l2(l2_reg))(x)
-    x = layers.Dropout(dropout_2)(x)
-    outputs = layers.Dense(1, activation="sigmoid")(x)
+    x = backbone(x, training=False)
+    x = layers.GlobalAveragePooling2D()(x)
+    x = layers.BatchNormalization()(x)
+    x = layers.Dropout(0.4)(x)
+    x = layers.Dense(
+        128, activation="relu", kernel_regularizer=regularizers.l2(1e-4)
+    )(x)
+    x = layers.Dropout(0.3)(x)
+    outputs = layers.Dense(1, activation="sigmoid", dtype="float32")(x)
+    return tf.keras.Model(inputs, outputs)
 
-    model = keras.Model(inputs, outputs)
-    model.compile(
-        optimizer=keras.optimizers.Adam(learning_rate=lr),
-        loss="binary_crossentropy",
-        metrics=["accuracy", keras.metrics.AUC(name="auc")]
-    )
-    return model
-
-callbacks = [
-    keras.callbacks.ModelCheckpoint("best_model.keras", monitor="val_loss", save_best_only=True),
-    keras.callbacks.ReduceLROnPlateau(monitor="val_loss", factor=0.5, patience=2, min_lr=1e-6),
-    keras.callbacks.EarlyStopping(monitor="val_loss", patience=5, restore_best_weights=True)
-]
-
-history = model_dl.fit(
-    train_ds,               # 20.825 sampel dengan augmentasi on-the-fly (batch_size=32)
-    validation_data=val_ds, # 4.462 sampel tanpa augmentasi
-    epochs=15,
-    callbacks=callbacks
+model = build_model("EfficientNetB0")  # Ganti dengan "MobileNetV2" untuk backbone alternatif
+model.compile(
+    optimizer=tf.keras.optimizers.Adam(learning_rate=1e-4),
+    loss=tf.keras.losses.BinaryCrossentropy(),
+    metrics=["accuracy", tf.keras.metrics.AUC(name="auc")],
+)
+# class_weights dihitung dari label training saja.
+history = model.fit(
+    train_ds, validation_data=val_ds, epochs=15, class_weight=class_weights
 )
 ```
+
+Kode ini menggambarkan konfigurasi final Eksperimen B. Pada penggunaan nyata, *callbacks* `ModelCheckpoint`, `ReduceLROnPlateau`, dan `EarlyStopping` juga diterapkan sebagaimana dijelaskan pada konfigurasi pelatihan.
 
 ---
 
